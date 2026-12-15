@@ -157,7 +157,7 @@ main { flex: 1 1 auto; min-height: 0; position: relative; }
 }
 .play-btn.playing { background: var(--crimson); color: #fff; }
 .range-label { font-size: 14px; color: var(--gold); font-family: "Noto Serif SC", "STSong", serif; letter-spacing: 1px; }
-.roam-body { flex: 1 1 auto; display: flex; min-height: 0; position: relative; }
+.roam-body { flex: 1 1 auto; display: flex; min-height: 0; position: relative; overflow-x: clip; }
 .map-wrap { flex: 1 1 auto; position: relative; min-width: 0; min-height: 0; height: 100%; background: radial-gradient(ellipse at 50% 40%, #201a12 0%, #16120d 75%); }
 #roam-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 #roam-gl:active { cursor: grabbing; }
