@@ -1,0 +1,9 @@
+/* 霞鹜文楷（LXGW WenKai）站点用字子集 · 单文件 174.7KB · SIL OFL 1.1 许可，全文见 fonts/OFL.txt
+   子集范围：站点标题/Tab/实体名/朝代名/年份用字（487 字）；正文仍用系统字体栈 */
+@font-face {
+  font-family: 'LXGW WenKai';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/hx-serif.woff2?v=25') format('woff2');
+}

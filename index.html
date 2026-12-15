@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'">
+<title>华夏星河 · AI 历史文化知识图谱</title>
+<meta name="description" content="AI + 知识图谱的历史文化交互科普平台：人物/事件关联可视化、时空漫游、AI 对话科普。答案附三元组出典，点开就能查。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="华夏星河 · AI 历史文化知识图谱">
+<meta property="og:description" content="人物/事件关联可视化、时空漫游、AI 对话科普。169 实体 · 259 关系 · 西周至清，答案附三元组出典。">
+<meta property="og:image" content="https://ajq9t9b6.qwenwork.host/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://ajq9t9b6.qwenwork.host/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="华夏星河 · AI 历史文化知识图谱">
+<meta name="twitter:description" content="点开就能查的历史图谱：关联可视化、时空漫游、AI 科普问答，答案附出典。">
+<meta name="twitter:image" content="https://ajq9t9b6.qwenwork.host/share.png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="favicon.ico">
+<link rel="preload" href="fonts/hx-serif.woff2?v=43" as="font" crossorigin>
+<link rel="stylesheet" href="fonts.css?v=43">
+<link rel="stylesheet" href="style.css?v=43">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">河</span>
+    <div class="brand-text">
+      <h1>华夏星河</h1>
+      <p>AI × 知识图谱 · 历史文化交互科普平台</p>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="主视图">
+    <button class="tab active" data-view="graph" id="tab-graph" role="tab" aria-selected="true" aria-controls="view-graph">关联图谱</button>
+    <button class="tab" data-view="roam" id="tab-roam" role="tab" aria-selected="false" aria-controls="view-roam">时空漫游</button>
+    <button class="tab" data-view="chat" id="tab-chat" role="tab" aria-selected="false" aria-controls="view-chat">AI 对话</button>
+  </nav>
+  <div class="top-actions">
+    <button id="copy-link" class="ghost-btn" title="复制当前视图链接">复制链接</button>
+    <button id="projector-toggle" class="ghost-btn" aria-pressed="false" title="投影模式：大字号高对比">投影模式</button>
+    <button id="fullscreen-btn" class="ghost-btn" title="全屏">全屏</button>
+  </div>
+</header>
+
+<main>
+  <!-- ═══ 视图一：关联图谱 ═══ -->
+  <section class="view active" id="view-graph" role="tabpanel" aria-labelledby="tab-graph">
+    <div class="toolbar">
+      <input id="graph-search" type="search" placeholder="搜索人物 / 事件 / 地点，如：孔子、赤壁、敦煌…" autocomplete="off" aria-label="搜索图谱实体" role="combobox" aria-expanded="false" aria-controls="graph-results">
+      <div class="chips" id="type-chips" role="group" aria-label="类型筛选">
+        <button class="chip active" data-type="all" aria-pressed="true">全部</button>
+        <button class="chip chip-person" data-type="person" aria-pressed="false">人物</button>
+        <button class="chip chip-event" data-type="event" aria-pressed="false">事件</button>
+        <button class="chip chip-place" data-type="place" aria-pressed="false">地点</button>
+        <button class="chip chip-work" data-type="work" aria-pressed="false">典籍</button>
+      </div>
+      <select id="focus-depth" aria-label="聚焦模式">
+        <option value="0">全图</option>
+        <option value="1">只看 1 跳邻居</option>
+        <option value="2">只看 2 跳邻居</option>
+      </select>
+      <select id="layout-mode" aria-label="布局模式">
+        <option value="band">年代带</option>
+        <option value="era">时代列</option>
+        <option value="force">自由</option>
+      </select>
+      <div class="zoom-btns" role="group" aria-label="视图控制">
+        <button id="graph-zoom-in" class="ghost-btn" aria-label="放大">＋</button>
+        <button id="graph-zoom-out" class="ghost-btn" aria-label="缩小">－</button>
+        <button id="graph-fit" class="ghost-btn">适配</button>
+        <button id="graph-reset" class="ghost-btn">重置</button>
+      </div>
+      <span class="hint">拖拽节点 · 滚轮/双指缩放 · 点击查看详情 · 点时间轴切时代</span>
+    </div>
+    <div class="graph-wrap">
+      <canvas id="graph-canvas" tabindex="0" aria-label="历史文化知识图谱年代带视图：横向表示年代，底部为时间轴，点时间轴上的时代带可按时代筛选。键盘：Tab 聚焦画布后，方向键在节点间移动，Enter 打开详情，Esc 清除选中，加减号缩放；也可用上方搜索结果列表定位。"></canvas>
+      <div id="graph-results" class="graph-results hidden" role="listbox" aria-label="搜索结果"></div>
+      <div class="legend" id="legend">
+        <div class="legend-row">
+          <b class="legend-k">形状</b>
+          <span><i class="dot dot-person"></i>人物</span>
+          <span><i class="dot dot-event"></i>事件</span>
+          <span><i class="dot dot-place"></i>地点</span>
+          <span><i class="dot dot-work"></i>典籍</span>
+        </div>
+        <div class="legend-row" id="era-legend" role="group" aria-label="按时代筛选（点击可筛选，再点取消）">
+          <b class="legend-k">时代</b>
+          <button class="era-item" data-era="先秦" aria-pressed="false"><i class="era-sw"></i>先秦</button>
+          <button class="era-item" data-era="秦汉" aria-pressed="false"><i class="era-sw"></i>秦汉</button>
+          <button class="era-item" data-era="魏晋" aria-pressed="false"><i class="era-sw"></i>魏晋</button>
+          <button class="era-item" data-era="隋唐" aria-pressed="false"><i class="era-sw"></i>隋唐</button>
+          <button class="era-item" data-era="宋元" aria-pressed="false"><i class="era-sw"></i>宋元</button>
+          <button class="era-item" data-era="明清" aria-pressed="false"><i class="era-sw"></i>明清</button>
+          <button class="era-item" data-era="近代" aria-pressed="false"><i class="era-sw"></i>近代</button>
+          <button class="era-item" data-era="中性" aria-pressed="false"><i class="era-sw"></i>地点/典籍</button>
+        </div>
+        <div class="legend-row" id="edge-legend" aria-label="关系类型">
+          <b class="legend-k">关系</b>
+          <span class="ln" data-family="cause"><i></i>因果</span>
+          <span class="ln" data-family="act"><i></i>参与</span>
+          <span class="ln" data-family="place"><i></i>都城·路线</span>
+          <span class="ln" data-family="related"><i></i>关联</span>
+        </div>
+      </div>
+      <div class="sr-only" id="graph-live" aria-live="polite"></div>
+      <div id="graph-empty" class="graph-empty hidden">没有匹配的节点，换个关键词试试。</div>
+    </div>
+  </section>
+
+  <!-- ═══ 视图二：时空漫游 ═══ -->
+  <section class="view" id="view-roam" role="tabpanel" aria-labelledby="tab-roam">
+    <div class="toolbar roam-bar">
+      <button id="play-btn" class="play-btn" title="沿时间长河自动漫游">▶ 漫游</button>
+      <span class="range-label" id="range-label"></span>
+      <select id="dynasty-jump" aria-label="跳转朝代">
+        <option value="">跳转朝代…</option>
+      </select>
+      <div class="more-wrap">
+        <button id="more-btn" class="ghost-btn" aria-haspopup="true" aria-expanded="false" title="倍速 / 5年步进 / 下一事件">更多 ⋯</button>
+        <div id="more-menu" class="more-menu hidden">
+          <select id="play-speed" aria-label="漫游速度">
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1x</option>
+            <option value="2">2x</option>
+          </select>
+          <button id="roam-prev" class="ghost-btn" title="时间窗前移 5 年">← 5年</button>
+          <button id="roam-next" class="ghost-btn" title="时间窗后移 5 年">5年 →</button>
+          <button id="roam-next-event" class="ghost-btn" title="跳到下一个事件">下一事件 ⏭</button>
+        </div>
+      </div>
+      <button id="roam-fullscreen" class="ghost-btn" title="全屏">全屏</button>
+      <button id="immersive-btn" class="ghost-btn" aria-pressed="false" title="沉浸模式：地图铺满视口，Esc 退出">沉浸</button>
+      <span class="hint">拖动时间轴筛选 · 点击地图标记查看详情</span>
+    </div>
+    <div class="roam-body">
+      <div class="map-wrap">
+        <canvas id="roam-gl" tabindex="0" aria-label="三维疆域视图：拖拽旋转、滚轮缩放、方向键微调、点击标记开详情"></canvas>
+        <svg id="map-svg" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet" role="img" aria-label="历史事件与人物分布示意地图"></svg>
+        <div id="roam-hud" class="roam-hud hidden" aria-live="polite"></div>
+        <div id="dynasty-overlay" class="dynasty-overlay hidden" aria-hidden="true"></div>
+        <div id="map-tip" class="map-tip hidden" role="tooltip"></div>
+        <div id="roam-strip" class="roam-strip" role="group" aria-label="疆域演变条：点击朝代跳转"></div>
+        <div id="roam-labels" class="roam-labels" aria-hidden="true"></div>
+        <button id="roam-list-open" class="ghost-btn roam-list-open hidden" aria-label="展开此时空窗口列表">列表 ☰</button>
+        <button id="immersive-exit" class="ghost-btn immersive-exit" aria-label="退出沉浸模式">退出沉浸 ✕</button>
+        <div class="map-note">3D 示意地形 · 疆域为自绘示意，非精确历史边界</div>
+      </div>
+      <aside class="roam-list" id="roam-list">
+        <div class="roam-list-head">
+          <h3 id="roam-list-title">此时空窗口</h3>
+          <button id="roam-list-collapse" class="ghost-btn" aria-label="收起列表">收起</button>
+        </div>
+        <div id="roam-events"></div>
+      </aside>
+    </div>
+    <div class="timeline">
+      <div id="event-row" class="event-row" aria-label="事件锚点"></div>
+      <div id="event-pop" class="event-pop hidden"></div>
+      <div class="dynasty-bands" id="dynasty-bands"></div>
+      <div class="sliders">
+        <div id="timeline-click" class="timeline-click" aria-hidden="true"></div>
+        <div id="playhead" class="playhead" aria-hidden="true"></div>
+        <div id="focus-cursor" class="focus-cursor hidden" aria-hidden="true"></div>
+        <input type="range" id="t-start" min="-1100" max="1912" step="1" value="-600" aria-label="时间窗起点">
+        <input type="range" id="t-end" min="-1100" max="1912" step="1" value="-100" aria-label="时间窗终点">
+      </div>
+      <div class="ticks" id="ticks"></div>
+    </div>
+  </section>
+
+  <!-- ═══ 视图三：AI 对话 ═══ -->
+  <section class="view" id="view-chat" role="tabpanel" aria-labelledby="tab-chat">
+    <div class="chat-wrap">
+      <div class="chat-head">
+        <div class="chat-head-row">
+          <h3>星河问答</h3>
+          <div class="chat-head-actions">
+            <label class="strict-label" title="严格模式：只依据图谱资料，资料不足即说不知道">
+              <input type="checkbox" id="strict-mode"> 严格依据图谱
+            </label>
+            <button id="cfg-open" class="cfg-open">模型设置</button>
+          </div>
+        </div>
+        <p>默认图谱引擎：不配 Key 也能用，答案附结论、证据三元组与出典。在「模型设置」开启进阶模式后接入大模型，可追问、可扩展。点下方示例问题即可开始。</p>
+        <p id="cfg-status" class="cfg-status"></p>
+      </div>
+      <div class="chat-messages" id="chat-messages"></div>
+      <div class="sr-only" id="chat-live" aria-live="polite"></div>
+      <div class="chat-suggest" id="chat-suggest"></div>
+      <form class="chat-input" id="chat-form">
+        <input id="chat-text" type="text" placeholder="问一个历史问题，如：孔子和秦始皇谁更早？" autocomplete="off" aria-label="输入历史问题">
+        <button type="button" id="chat-stop" class="stop-btn hidden">停止</button>
+        <button type="submit" id="chat-send">发送</button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<!-- ═══ 模型设置弹窗 ═══ -->
+<div class="modal-mask hidden" id="cfg-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cfg-title">
+    <button class="drawer-close" id="cfg-close" aria-label="关闭">✕</button>
+    <h3 id="cfg-title">大模型设置</h3>
+    <p class="modal-note">隐私说明：API Key 仅存本地浏览器、只发往你填写的 Base URL、本站不做中转。默认图谱引擎不消耗 Key；开启进阶模式后由浏览器直连大模型，可追问、可扩展。需服务商允许浏览器跨域调用（DeepSeek、OpenRouter、OpenAI、通义兼容模式等已验证支持），失败自动回退图谱引擎。</p>
+    <label class="adv-label"><input type="checkbox" id="cfg-advanced"> 进阶模式（接入大模型后可追问、可扩展；关闭则始终用图谱引擎）</label>
+    <label>服务商
+      <select id="cfg-provider"></select>
+    </label>
+    <label>接口地址（Base URL）
+      <input id="cfg-baseurl" type="text" placeholder="https://…/v1">
+    </label>
+    <label>模型名称
+      <input id="cfg-model" type="text" placeholder="如 qwen-plus">
+    </label>
+    <label>API Key <span id="cfg-key-state" class="key-state"></span>
+      <input id="cfg-key" type="password" placeholder="sk-…（留空表示不修改已保存的 Key）" autocomplete="off">
+    </label>
+    <fieldset class="store-choice">
+      <legend>保存方式</legend>
+      <label><input type="radio" name="cfg-store" value="session" checked> 仅本次会话（sessionStorage，关闭页面即清除，推荐）</label>
+      <label><input type="radio" name="cfg-store" value="local"> 本机长期保存（localStorage，共用电脑有泄露风险，需二次确认）</label>
+    </fieldset>
+    <div class="modal-actions">
+      <button id="cfg-test">测试连接</button>
+      <button id="cfg-save" class="primary">保存并启用</button>
+      <button id="cfg-clear">清除配置</button>
+    </div>
+    <p id="cfg-test-status" class="cfg-test-status" role="status"></p>
+  </div>
+</div>
+
+<!-- ═══ 全局详情抽屉 ═══ -->
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="实体详情">
+  <button class="drawer-close" id="drawer-close" aria-label="关闭">✕</button>
+  <div id="drawer-body"></div>
+</aside>
+<div class="drawer-mask" id="drawer-mask"></div>
+
+<footer class="foot" id="foot-text"></footer>
+
+<script src="data.js?v=43"></script>
+<script src="qa.js?v=43"></script>
+<script src="dem.js?v=43"></script>
+<script src="detail.js?v=43"></script>
+<script src="hydro.js?v=43"></script>
+<script src="terrain3d.js?v=43"></script>
+<script src="roam3d.js?v=43"></script>
+<script src="visual.js?v=43"></script>
+<script src="app.js?v=43"></script>
+</body>
+</html>

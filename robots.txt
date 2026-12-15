@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ajq9t9b6.qwenwork.host/sitemap.xml
