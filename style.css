@@ -588,3 +588,54 @@ body.projector .d-desc { font-size: 16px; }
 .dynasty-chip b{font-size:11px}.dynasty-chip small{font-size:9px;opacity:.65;white-space:normal}
 .dynasty-caveat{font-size:9px;line-height:1.5;color:#b9a98f;opacity:.8;margin:7px 0 0}
 @media(max-width:720px){.dynasty-explorer{max-width:none}.dynasty-catalog{max-height:180px}}
+
+
+/* V47 历史编年实验室 */
+.chronicle-view{overflow:auto;background:radial-gradient(ellipse at 12% 0%,rgba(146,105,48,.12),transparent 42%),var(--bg)}
+.chronicle-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:24px clamp(16px,3vw,42px) 18px;border-bottom:1px solid var(--line);background:linear-gradient(110deg,rgba(212,162,78,.08),transparent 62%)}
+.chronicle-kicker,.chronicle-index{font-size:10px;letter-spacing:2px;color:var(--gold);font-weight:700}
+.chronicle-head h2{font-family:"LXGW WenKai","Noto Serif SC",serif;font-size:clamp(22px,3vw,34px);font-weight:500;letter-spacing:2px;margin:7px 0}
+.chronicle-head p{font-size:12px;color:var(--ink-dim);line-height:1.7}
+.chronicle-head-badge{border:1px solid rgba(212,162,78,.32);border-radius:20px;padding:7px 12px;color:#c9ad7b;font-size:10px;white-space:nowrap}
+.chronicle-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px clamp(16px,3vw,42px)}
+.chronicle-metrics article{display:flex;flex-direction:column;gap:4px;padding:12px 14px;background:linear-gradient(145deg,rgba(212,162,78,.09),rgba(36,29,21,.82));border:1px solid var(--line);border-radius:9px}
+.chronicle-metrics b{font-family:Georgia,serif;font-size:25px;font-weight:500;color:var(--gold);font-variant-numeric:tabular-nums}
+.chronicle-metrics span{font-size:10px;color:var(--ink-dim)}
+.chronicle-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(320px,.8fr);gap:14px;padding:0 clamp(16px,3vw,42px) 16px;align-items:start}
+.chronicle-side{display:grid;gap:14px;min-width:0}
+.chronicle-panel{min-width:0;border:1px solid var(--line);border-radius:11px;background:rgba(36,29,21,.72);padding:14px;box-shadow:0 8px 28px rgba(0,0,0,.12)}
+.chronicle-panel-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.chronicle-panel-head h3{font-size:15px;font-weight:600;margin-top:4px;color:var(--ink)}
+.chronicle-count,.chronicle-year-label{font-size:11px;color:var(--gold);white-space:nowrap}
+.chronicle-filters{display:grid;grid-template-columns:minmax(0,1fr) 130px 110px;gap:7px;margin-bottom:10px}
+.chronicle-filters input,.chronicle-filters select,.chronicle-compare-selects select{width:100%;min-width:0;background:#17130f;color:var(--ink);border:1px solid #51412d;border-radius:6px;padding:9px;font-size:11px;outline:none}
+.chronicle-filters input:focus,.chronicle-filters select:focus,.chronicle-compare-selects select:focus{border-color:var(--gold)}
+.chronicle-event-list{display:grid;gap:7px;max-height:610px;overflow:auto;padding-right:3px}
+.chronicle-event{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px;border:1px solid rgba(212,162,78,.13);border-radius:7px;background:rgba(15,12,9,.28)}
+.chronicle-event-year{font-size:11px;color:var(--gold);font-variant-numeric:tabular-nums;padding-top:2px}
+.chronicle-event-main{min-width:0}
+.chronicle-event-main b{font-size:12px;color:#e9ddc7}
+.chronicle-event-main p{font-size:10px;line-height:1.65;color:#a8987e;margin-top:4px}
+.chronicle-event-main small{display:block;color:#8f8069;font-size:9px;margin-top:5px}
+.chronicle-event button{border:1px solid #59472f;border-radius:5px;padding:6px 8px;background:rgba(212,162,78,.08);color:#d7b778;font-size:10px;cursor:pointer;white-space:nowrap}
+.chronicle-event button:hover{background:var(--gold);color:#21190f}
+.chronicle-empty{padding:24px 10px;text-align:center;color:var(--ink-dim);font-size:11px}
+.chronicle-footnote{font-size:9px;line-height:1.65;color:#8e806c;margin-top:10px}
+.chronicle-year-slider{width:100%;accent-color:var(--gold);cursor:pointer}
+.chronicle-year-ends{display:flex;justify-content:space-between;font-size:9px;color:#8f8069;margin:3px 0 10px}
+.chronicle-concurrent-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:220px;overflow:auto}
+.chronicle-polity{display:flex;flex-direction:column;gap:3px;min-width:0;padding:8px;border:1px solid rgba(212,162,78,.16);border-radius:6px;background:rgba(0,0,0,.16)}
+.chronicle-polity b{font-size:11px;color:#e4c58d}
+.chronicle-polity span{font-size:9px;color:#9f927d;line-height:1.4}
+.chronicle-compare-selects{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chronicle-compare-selects label{font-size:10px;color:var(--ink-dim)}
+.chronicle-compare-selects select{display:block;margin-top:5px}
+.chronicle-compare-result{margin-top:11px;padding:11px;border:1px solid rgba(212,162,78,.2);border-radius:7px;background:rgba(0,0,0,.18);font-size:11px;line-height:1.8;color:#d5c5a8}
+.chronicle-compare-result strong{color:var(--gold)}
+.chronicle-compare-bar{height:9px;position:relative;border-radius:8px;background:#33291d;margin:9px 0 6px;overflow:hidden}
+.chronicle-compare-bar span{display:block;height:100%;position:absolute;border-radius:8px;background:linear-gradient(90deg,#a77b3c,#e0bd78)}
+.chronicle-data-note{display:flex;gap:12px;margin:0 clamp(16px,3vw,42px) 22px;padding:12px 14px;border:1px solid rgba(212,162,78,.2);border-radius:8px;background:rgba(212,162,78,.045);font-size:10px;line-height:1.7;color:#a8987e}
+.chronicle-data-note b{flex:0 0 auto;color:var(--gold)}
+@media(max-width:900px){.chronicle-grid{grid-template-columns:1fr}.chronicle-event-list{max-height:420px}.chronicle-head{align-items:flex-start;flex-direction:column;gap:10px}}
+@media(max-width:620px){.chronicle-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.chronicle-metrics article{padding:10px}.chronicle-metrics b{font-size:21px}.chronicle-filters{grid-template-columns:1fr 1fr}.chronicle-filters input{grid-column:1/-1}.chronicle-event{grid-template-columns:62px minmax(0,1fr)}.chronicle-event button{grid-column:2;justify-self:start}.chronicle-concurrent-list{grid-template-columns:1fr 1fr}.chronicle-head-badge{white-space:normal}}
+@media(prefers-reduced-motion:reduce){.chronicle-view *{scroll-behavior:auto!important;transition:none!important}}
