@@ -69,7 +69,7 @@ function parseHash() {
     out.end = clamp(Math.round(+kv.end), T_MIN, T_MAX);
     if (out.start > out.end - 20) out.start = out.end - 20;
   }
-  if (!["graph", "roam", "chat"].includes(out.view)) out.view = "graph";
+  if (!["graph", "roam", "chronicle", "chat"].includes(out.view)) out.view = "graph";
   if (out.focusId && !BY_ID[out.focusId]) out.focusId = null;
   return out;
 }
@@ -268,9 +268,9 @@ tabs.addEventListener("click", e => {
 });
 tabs.addEventListener("keydown", e => {
   if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-  const order = ["graph", "roam", "chat"];
+  const order = ["graph", "roam", "chronicle", "chat"];
   const i = order.indexOf(state.view);
-  const next = order[(i + (e.key === "ArrowRight" ? 1 : 2)) % 3];
+  const next = order[(i + (e.key === "ArrowRight" ? 1 : order.length - 1)) % order.length];
   switchView(next, true);
   $("tab-" + next).focus();
   e.preventDefault();
@@ -2465,11 +2465,11 @@ resizeGraph();
 fitView();
 drawGraph();
 if (state.view === "graph" && state.focusId) centerOn(state.focusId);
-const SITE_VERSION = "V46";
+const SITE_VERSION = "V47";
 const SITE_UPDATED = "2026-12-16";
 // 计数随数据变化，勿硬编码。
 $("foot-text").textContent =
-  `历史知识图谱：${ENTITIES.length} 个实体 · ${RELATIONS.length} 条关系 · 全朝代目录 ${DYNASTY_CATALOG.length} 项（含并存政权）。疆域轮廓为时代级示意，争议年代与边界需结合史料核验。 · ${SITE_VERSION} · ${SITE_UPDATED}`;
+  `历史知识图谱：${ENTITIES.length} 个实体 · ${RELATIONS.length} 条关系 · 全朝代目录 ${DYNASTY_CATALOG.length} 项（含并存政权）· 历史编年与同期对照。疆域轮廓为时代级示意，争议年代与边界需结合史料核验。 · ${SITE_VERSION} · ${SITE_UPDATED}`;
 
 const SUGGESTS = [
   "玄奘是谁？",
