@@ -190,7 +190,7 @@ function answer(rawQ) {
 
   // 2) 朝代列表（h）
   if (/哪些朝代|朝代.*列表|朝代.*有哪些|有哪些.*朝代|中国.*朝代/.test(q)) {
-    const text = "图谱收录的朝代（春秋至清）：\n\n" + DYNASTIES.map(d => `· ${d.name}　${fmtYear(d.start)} — ${fmtYear(d.end)}　都城：${d.capital}`).join("\n");
+    const text = "图谱收录的王朝与政权（含并存政权）：\n\n" + DYNASTY_CATALOG.map(d => `· ${d.name}（${d.kind}）　${fmtYear(d.start)} — ${fmtYear(d.end)}　都城：${d.capital}`).join("\n");
     setCtx([], null);
     return { text, triples: [] };
   }

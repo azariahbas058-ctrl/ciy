@@ -9,19 +9,19 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="华夏星河 · AI 历史文化知识图谱">
 <meta property="og:description" content="人物/事件关联可视化、时空漫游、AI 对话科普。169 实体 · 259 关系 · 西周至清，答案附三元组出典。">
-<meta property="og:image" content="https://ajq9t9b6.qwenwork.host/share.png">
+<meta property="og:image" content="https://cvqw4q9l.qwenwork.host/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:url" content="https://ajq9t9b6.qwenwork.host/">
+<meta property="og:url" content="https://cvqw4q9l.qwenwork.host/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="华夏星河 · AI 历史文化知识图谱">
 <meta name="twitter:description" content="点开就能查的历史图谱：关联可视化、时空漫游、AI 科普问答，答案附出典。">
-<meta name="twitter:image" content="https://ajq9t9b6.qwenwork.host/share.png">
+<meta name="twitter:image" content="https://cvqw4q9l.qwenwork.host/share.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="alternate icon" href="favicon.ico">
-<link rel="preload" href="fonts/hx-serif.woff2?v=43" as="font" crossorigin>
-<link rel="stylesheet" href="fonts.css?v=43">
-<link rel="stylesheet" href="style.css?v=43">
+<link rel="preload" href="fonts/hx-serif.woff2?v=46" as="font" crossorigin>
+<link rel="stylesheet" href="fonts.css?v=46">
+<link rel="stylesheet" href="style.css?v=46">
 </head>
 <body>
 <header class="topbar">
@@ -143,9 +143,38 @@
         <div id="map-tip" class="map-tip hidden" role="tooltip"></div>
         <div id="roam-strip" class="roam-strip" role="group" aria-label="疆域演变条：点击朝代跳转"></div>
         <div id="roam-labels" class="roam-labels" aria-hidden="true"></div>
+        <section class="terrain-panel" id="terrain-panel" aria-label="三维地形控制">
+          <div class="terrain-panel-head"><b>地形图层</b><span>ETOPO / SRTM</span></div>
+          <div class="terrain-presets" role="group" aria-label="地形视角预设">
+            <button type="button" data-terrain-view="china" class="on">全国</button>
+            <button type="button" data-terrain-view="beijing">华北</button>
+            <button type="button" data-terrain-view="tibet">青藏</button>
+            <button type="button" data-terrain-view="sichuan">四川</button>
+            <button type="button" data-terrain-view="jiangnan">江南</button>
+            <button type="button" data-terrain-view="xian">关中</button>
+            <button type="button" data-terrain-view="xinjiang">新疆</button>
+            <button type="button" data-terrain-view="yunnan">云贵</button>
+          </div>
+          <section class="dynasty-explorer" aria-label="全朝代政权目录">
+            <div class="dynasty-explorer-head"><b>全朝代 · 政权探索</b><span id="dynasty-count">79 个条目</span></div>
+            <input id="dynasty-search" type="search" placeholder="搜索朝代、政权或都城…" aria-label="搜索朝代和政权">
+            <div id="dynasty-catalog" class="dynasty-catalog"></div>
+            <p class="dynasty-caveat">并存政权分别列出；早期纪年与部分政权边界存在争议。当前疆域着色为时代级示意，不等同于每个政权的精确疆界。</p>
+          </section>
+          <div class="terrain-toggles">
+            <label><input type="checkbox" data-layer="base" checked>基础地形</label>
+            <label><input type="checkbox" data-layer="patch" checked>精细高程</label>
+            <label><input type="checkbox" data-layer="hi" checked>山脊细节</label>
+            <label><input type="checkbox" data-layer="rivers" checked>河流</label>
+            <label><input type="checkbox" data-layer="lakes" checked>湖泊</label>
+            <label><input type="checkbox" data-layer="coast" checked>海岸线</label>
+          </div>
+          <div class="terrain-query" id="terrain-query" aria-live="polite">点击地形查询经纬度与海拔</div>
+          <div class="terrain-legend"><span>海洋</span><i></i><span>平原</span><i></i><span>高原</span><i></i><span>高山 · 8849m</span></div>
+        </section>
         <button id="roam-list-open" class="ghost-btn roam-list-open hidden" aria-label="展开此时空窗口列表">列表 ☰</button>
         <button id="immersive-exit" class="ghost-btn immersive-exit" aria-label="退出沉浸模式">退出沉浸 ✕</button>
-        <div class="map-note">3D 示意地形 · 疆域为自绘示意，非精确历史边界</div>
+        <div class="map-note">真实高程地形 · 历史疆域为示意复原，非精确历史边界</div>
       </div>
       <aside class="roam-list" id="roam-list">
         <div class="roam-list-head">
@@ -163,8 +192,8 @@
         <div id="timeline-click" class="timeline-click" aria-hidden="true"></div>
         <div id="playhead" class="playhead" aria-hidden="true"></div>
         <div id="focus-cursor" class="focus-cursor hidden" aria-hidden="true"></div>
-        <input type="range" id="t-start" min="-1100" max="1912" step="1" value="-600" aria-label="时间窗起点">
-        <input type="range" id="t-end" min="-1100" max="1912" step="1" value="-100" aria-label="时间窗终点">
+        <input type="range" id="t-start" min="-2070" max="2026" step="1" value="-600" aria-label="时间窗起点">
+        <input type="range" id="t-end" min="-2070" max="2026" step="1" value="-100" aria-label="时间窗终点">
       </div>
       <div class="ticks" id="ticks"></div>
     </div>
@@ -240,14 +269,14 @@
 
 <footer class="foot" id="foot-text"></footer>
 
-<script src="data.js?v=43"></script>
-<script src="qa.js?v=43"></script>
-<script src="dem.js?v=43"></script>
-<script src="detail.js?v=43"></script>
-<script src="hydro.js?v=43"></script>
-<script src="terrain3d.js?v=43"></script>
-<script src="roam3d.js?v=43"></script>
-<script src="visual.js?v=43"></script>
-<script src="app.js?v=43"></script>
+<script src="data.js?v=46"></script>
+<script src="qa.js?v=46"></script>
+<script src="dem.js?v=46"></script>
+<script src="detail.js?v=46"></script>
+<script src="hydro.js?v=46"></script>
+<script src="terrain3d.js?v=46"></script>
+<script src="roam3d.js?v=46"></script>
+<script src="visual.js?v=46"></script>
+<script src="app.js?v=46"></script>
 </body>
 </html>

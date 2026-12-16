@@ -6,6 +6,8 @@
    镜头 600ms 飞向新包围盒（宋占宽目标 0.22–0.30）；HUD 读 SITE_VERSION；
    DOM 标注：12 山 / 9 河 / 12 城，随镜头缩放显隐、避让实体标记；
    标记点击开抽屉（复用 openDetail）；无 WebGL 时 active=false，app.js 走 SVG 回退。
+   v45：平滑地形飞行、扩展区域预设、点击地形查询海拔；
+   v44：新增地形预设视角与图层面板；
    v26：缩放下限动态化（T.zoomMin：补丁未就绪兜到 12）；填充 α 随视距 0.45→0.18；
         滚轮/键盘放大前预取本级+下一级瓦片。 */
 "use strict";
@@ -41,9 +43,18 @@ window.Roam3D = (function () {
     return [f(0), f(8), f(4)];
   }
   function dynastyOf(year) {
-    return DYNASTIES.find(d => year >= d.start && year <= d.end) || DYNASTIES[DYNASTIES.length - 1];
+    const hit = DYNASTIES.filter(d => year >= d.start && year <= d.end).sort((a, b) => b.start - a.start)[0];
+    if (hit) return hit;
+    if (year < -1046) return { name: "夏商早期", start: -2070, end: -1047 };
+    return { name: "近现代", start: 1912, end: 2026 };
   }
-  function terrOf(name) { return TERRITORIES.find(t => t.name === name); }
+  function terrOf(name) {
+    const exact = TERRITORIES.find(t => t.name === name);
+    if (exact) return exact;
+    // 武周沿用唐代整体范围作为时代背景示意，不宣称是武周精确边界。
+    if (name === "武周") { const t = TERRITORIES.find(x => x.name === "唐"); return t ? { ...t, name: "武周", source: "唐代范围示意，非武周精确疆域" } : null; }
+    return null;
+  }
   function areaOf(t) {
     let a = 0;
     t.polygons.forEach(p => {
@@ -289,7 +300,7 @@ window.Roam3D = (function () {
       from: { target: T.camera.target.slice(), dist: T.camera.dist, yaw: T.camera.yaw },
       to: flyTo
     };
-    const d = DYNASTIES.find(x => x.name === name);
+    const d = DYNASTIES.find(x => x.name === name) || (typeof DYNASTY_CATALOG !== "undefined" ? DYNASTY_CATALOG.find(x => x.name === name) : null) || { start: t.start, end: t.end };
     const prevDyn = prev ? DYNASTIES.find(x => x.name === prev.g.t.name) : null;
     let delta = "";
     if (prevDyn) {
@@ -321,6 +332,29 @@ window.Roam3D = (function () {
       });
       stripEl.appendChild(b);
     });
+  }
+
+
+  function buildDynastyCatalog() {
+    const host = document.getElementById("dynasty-catalog");
+    const search = document.getElementById("dynasty-search");
+    const count = document.getElementById("dynasty-count");
+    if (!host || typeof DYNASTY_CATALOG === "undefined") return;
+    const render = () => {
+      const q = (search && search.value || "").trim().toLowerCase();
+      const rows = DYNASTY_CATALOG.filter(d => !q || [d.name,d.kind,d.capital,d.summary].join(" ").toLowerCase().includes(q));
+      host.innerHTML = rows.map(d => `<button type="button" class="dynasty-chip" data-start="${d.start}" data-end="${d.end}" title="${d.name}｜${fmtYear(d.start)}—${fmtYear(d.end)}｜${d.capital}"><b>${d.name}</b><small>${d.kind} · ${fmtYear(d.start)}—${fmtYear(d.end)}</small></button>`).join("");
+      if (count) count.textContent = `${rows.length} / ${DYNASTY_CATALOG.length} 个条目`;
+      host.querySelectorAll("button").forEach((b,i) => b.addEventListener("click", () => {
+        const d = rows[i];
+        const s = Math.max(-2070, d.start), e = Math.min(2026, d.end);
+        if (typeof setWindow === "function") setWindow(s, Math.max(s+20,e));
+        const hud = document.getElementById("roam-hud");
+        if (hud) { hud.innerHTML = `<b>${d.name}</b>　${fmtYear(d.start)}—${fmtYear(d.end)}<br><span>${d.capital} · ${d.summary}</span><br><small>目录来源：${d.source}。地图疆域为时代级示意层，不代表该政权精确边界。</small>`; hud.classList.remove("hidden"); }
+      }));
+    };
+    if (search) search.addEventListener("input", render);
+    render();
   }
 
   /* ── DOM 标注：12 山 / 9 河 / 12 城 ── */
@@ -420,11 +454,12 @@ window.Roam3D = (function () {
       if (!active || document.hidden || state.view !== "roam" || !T.ready) return;
       const now = ts;
       if (fly) {
-        const k = Math.min(1, (now - fly.t0) / 600);
+        const k = Math.min(1, (now - fly.t0) / (fly.duration || 600));
         const e = ease(k);
         T.camera.target = fly.from.target.map((v, i) => v + (fly.to.target[i] - v) * e);
         T.camera.dist = fly.from.dist + (fly.to.dist - fly.from.dist) * e;
       T.camera.yaw = (fly.from.yaw || 0) + ((fly.to.yaw || 0) - (fly.from.yaw || 0)) * e; // v41 §3.2
+      if (fly.to.pitch != null) T.camera.pitch = (fly.from.pitch != null ? fly.from.pitch : T.camera.pitch) + ((fly.to.pitch) - (fly.from.pitch != null ? fly.from.pitch : T.camera.pitch)) * e; // v45.1：预设俯仰角随飞行动画生效
         if (k >= 1) fly = null;
       }
       // 脏检查：静止场景不重绘（省电/保帧率），交互与过渡期间逐帧渲染
@@ -516,6 +551,31 @@ window.Roam3D = (function () {
   /* ── 交互 ── */
   let drag = null, pinch = null, moved = false, bound = false;
   function bind() {
+    const panel = document.getElementById("terrain-panel");
+    if (panel && !panel.dataset.bound) {
+      panel.dataset.bound = "1";
+      const presets = {
+        china: [105, 35, 86, 1.28], beijing: [116.4, 39.9, 39, 1.18],
+        tibet: [89.5, 31.5, 48, 1.16], sichuan: [103.5, 30.5, 38, 1.15],
+        jiangnan: [120.2, 30.2, 36, 1.16], xian: [108.94, 34.34, 34, 1.17],
+        xinjiang: [87.6, 43.8, 50, 1.15], yunnan: [101.5, 25.0, 39, 1.15]
+      };
+      panel.querySelectorAll("[data-terrain-view]").forEach(btn => btn.addEventListener("click", () => {
+        const v = presets[btn.dataset.terrainView]; if (!v || !T || !T.camera) return;
+        const w = T.world(v[0], v[1], 0);
+        fly = { t0: performance.now(), duration: 1350,
+          from: { target: T.camera.target.slice(), dist: T.camera.dist, yaw: T.camera.yaw, pitch: T.camera.pitch },
+          to: { target: [w[0], Math.max(w[1] + 1.0, 1.2), w[2]], dist: v[2], yaw: 0, pitch: v[3] } };
+        panel.querySelectorAll("[data-terrain-view]").forEach(x => x.classList.toggle("on", x === btn));
+        kick();
+      }));
+      panel.querySelectorAll("[data-layer]").forEach(input => input.addEventListener("change", () => {
+        const key = input.dataset.layer;
+        window.__LAYER = window.__LAYER || {};
+        window.__LAYER[key] = input.checked ? 1 : 0;
+        kick();
+      }));
+    }
     if (bound) return; // v30：reensure 不重复挂监听
     bound = true;
     canvas.addEventListener("pointerdown", e => {
@@ -573,7 +633,51 @@ window.Roam3D = (function () {
       const d = Math.hypot(p[0] - px, p[1] - py);
       if (d < bd) { bd = d; best = m; }
     });
-    if (best && typeof openDetail === "function") openDetail(best.id);
+    if (best && typeof openDetail === "function") { openDetail(best.id); return; }
+    // v45：点击空白地形，反投影射线与地面相交，显示经纬度和 DEM 海拔。
+    if (T.matInvert && T.viewProj && typeof T.elevAt === "function") {
+      const inv = T.matInvert(T.viewProj); if (!inv) return;
+      const nx = px / Math.max(1, rect.width) * 2 - 1;
+      const ny = 1 - py / Math.max(1, rect.height) * 2;
+      const unproject = z => {
+        const x = inv[0]*nx + inv[4]*ny + inv[8]*z + inv[12];
+        const y = inv[1]*nx + inv[5]*ny + inv[9]*z + inv[13];
+        const zz = inv[2]*nx + inv[6]*ny + inv[10]*z + inv[14];
+        const w = inv[3]*nx + inv[7]*ny + inv[11]*z + inv[15];
+        return w ? [x/w,y/w,zz/w] : null;
+      };
+      const a = unproject(-1), b = unproject(1);
+      if (!a || !b) return;
+      const sample = t => {
+        const x = a[0] + (b[0]-a[0])*t, y = a[1] + (b[1]-a[1])*t, z = a[2] + (b[2]-a[2])*t;
+        const lng = x / T.SX + 105, lat = 30 - z / T.SZ;
+        if (lng < T.LNG0 || lng > T.LNG1 || lat < T.LAT0 || lat > T.LAT1) return null;
+        return { f: y - T.heightAt(lng, lat) * T.HSCALE, lng, lat };
+      };
+      let lo = 0, hi = 0, prevT = 0, prev = sample(0), hit = null, touch = null;
+      // 沿视线步进寻找地形表面交点，再二分细化，避免用海平面代替真实山体表面。
+      // v45.1：行进范围限相机 2.6×dist 近场（原 96 步铺满 near→far≈400 单位，每步≈7°视角，近景必跳过真实表面）；
+      // 越界样本跳过继续（预设机位眼位常在 DEM 外，如海上远眺）；补相切命中（掠射凸脊 f 只触 0 不穿负）。
+      const rayLen = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      const tMax = Math.min(1, (T.camera.dist * 2.6 + 8) / Math.max(1e-6, rayLen));
+      for (let i = 1; i <= 128; i++) {
+        const t = (i / 128) * tMax, cur = sample(t);
+        if (!cur) { prev = null; prevT = t; continue; }
+        if (prev && prev.f >= 0 && cur.f <= 0) { lo = prevT; hi = t; hit = cur; break; }
+        if (!touch && prev && prev.f > cur.f && cur.f >= 0 && cur.f < 0.05) touch = cur;
+        prevT = t; prev = cur;
+      }
+      if (!hit && !touch) return;
+      if (hit) for (let i = 0; i < 18; i++) {
+        const mid = (lo + hi) / 2, q = sample(mid);
+        if (!q) break;
+        if (q.f > 0) lo = mid; else { hi = mid; hit = q; }
+      }
+      const hp = hit || touch;
+      const elevation = T.elevAt(hp.lng, hp.lat);
+      const out = document.getElementById("terrain-query");
+      if (out) out.textContent = `${hp.lng.toFixed(2)}°E  ${hp.lat.toFixed(2)}°N · ${Math.round(elevation).toLocaleString("zh-CN")} m`;
+    }
   }
 
   function ensure() {
@@ -597,6 +701,7 @@ window.Roam3D = (function () {
       markerProg = T.program(PVS, PFS);
       rebuildQuad();
       buildStrip();
+      buildDynastyCatalog();
       buildLabels();
       bind();
       const r = canvas.parentElement.getBoundingClientRect();
@@ -632,8 +737,13 @@ window.Roam3D = (function () {
     if (!active) return;
     lastSync = [s, e, events, persons];
     syncMarkers(events, persons);
-    const name = dynastyOf(e).name;
-    if (!cur || cur.name !== name) switchTo(name, performance.now());
+    const era = dynastyOf(e), name = era.name;
+    if (terrOf(name)) {
+      if (!cur || cur.name !== name) switchTo(name, performance.now());
+    } else {
+      const hud = document.getElementById("roam-hud");
+      if (hud) { hud.innerHTML = `<b>${name}</b>　${fmtYear(era.start)}—${fmtYear(era.end)}<br><small>此时期已纳入历史目录与事件检索；当前版本尚无经过核验的独立疆域轮廓，地图保留地形底图，不显示伪精确边界。</small>`; hud.classList.remove("hidden"); }
+    }
     kick();
   }
   return {

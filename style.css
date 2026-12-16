@@ -162,7 +162,7 @@ main { flex: 1 1 auto; min-height: 0; position: relative; }
 #roam-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 #roam-gl:active { cursor: grabbing; }
 .roam-hud {
-  position: absolute; top: 10px; left: 10px; z-index: 6;
+  position: absolute; top: auto; left: 12px; bottom: 30px; z-index: 6;
   background: rgba(22, 18, 13, .82); border: 1px solid var(--line); border-radius: 8px;
   padding: 8px 14px; font-size: 14px; color: var(--ink); pointer-events: none;
   font-family: "LXGW WenKai", "Noto Serif SC", "STSong", serif; letter-spacing: 1px;
@@ -191,6 +191,27 @@ main { flex: 1 1 auto; min-height: 0; position: relative; }
 }
 .zoom-toast.show { opacity: 1; }
 /* v18：DOM 地理标注（山/河/城），随镜头显隐、避让标记 */
+/* v44：三维地形控制面板，参考中国地形·三维山川的图层/预设视角交互 */
+.terrain-panel {
+  position: absolute; z-index: 7; left: 12px; top: 12px; width: 218px;
+  padding: 10px 11px; color: var(--ink);
+  background: rgba(17, 21, 24, .88); border: 1px solid rgba(184, 158, 105, .38);
+  border-radius: 10px; box-shadow: 0 8px 26px rgba(0,0,0,.34); backdrop-filter: blur(8px);
+  max-height: calc(100% - 24px); overflow-y: auto; overscroll-behavior: contain;
+}
+.terrain-panel-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.terrain-panel-head b { color:var(--gold); font-size:12px; letter-spacing:1px; }
+.terrain-panel-head span { color:#8c9a9c; font-size:9px; letter-spacing:.4px; }
+.terrain-presets { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-bottom:9px; }
+.terrain-presets button { min-width:0; padding:5px 1px; border:1px solid #465052; border-radius:5px; color:#c6c9c1; background:#242d2e; font-size:10px; cursor:pointer; }
+.terrain-presets button:hover,.terrain-presets button.on { color:#211b10; background:var(--gold); border-color:var(--gold); }
+.terrain-toggles { display:grid; grid-template-columns:1fr 1fr; gap:6px 8px; }
+.terrain-toggles label { display:flex; align-items:center; gap:5px; color:#d0d0c8; font-size:10px; white-space:nowrap; cursor:pointer; }
+.terrain-toggles input { accent-color:var(--gold); width:12px; height:12px; margin:0; }
+.terrain-query { margin-top:8px; padding:6px 7px; border:1px solid rgba(184,158,105,.25); border-radius:5px; color:#d8c99f; background:rgba(0,0,0,.22); font-size:10px; line-height:1.45; font-variant-numeric:tabular-nums; }
+.terrain-legend { display:flex; align-items:center; gap:4px; margin-top:9px; color:#9da5a1; font-size:9px; white-space:nowrap; }
+.terrain-legend i { display:block; width:23px; height:5px; border-radius:4px; background:linear-gradient(90deg,#315c70,#8c9d75,#c1ad75,#eee0bd); }
+@media(max-width:640px) { .terrain-panel { width:190px; left:8px; top:8px; padding:8px; max-height:calc(100% - 16px); } .terrain-legend { font-size:8px; } }
 .roam-labels { position: absolute; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
 .roam-labels span {
   position: absolute; left: 0; top: 0; display: none; white-space: nowrap;
@@ -555,3 +576,15 @@ body.projector .d-desc { font-size: 16px; }
   .drawer, .drawer-mask { transition: none; }
   * { scroll-behavior: auto !important; }
 }
+
+/* V46 全朝代探索面板 */
+.dynasty-explorer{margin:12px 0 10px;padding:10px;border:1px solid rgba(207,166,100,.22);border-radius:10px;background:rgba(20,16,12,.82);max-width:310px}
+.dynasty-explorer-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#e4c58d;margin-bottom:7px}
+.dynasty-explorer-head span{opacity:.65;font-size:10px}
+#dynasty-search{box-sizing:border-box;width:100%;padding:7px 9px;border:1px solid rgba(207,166,100,.28);border-radius:6px;background:#17130f;color:#f3e7d1;font-size:11px;outline:none}
+.dynasty-catalog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;max-height:230px;overflow:auto;margin-top:7px;padding-right:2px}
+.dynasty-chip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:6px 7px;border:1px solid rgba(207,166,100,.18);border-radius:6px;background:rgba(207,166,100,.06);color:#ead8b9;text-align:left;cursor:pointer;min-width:0}
+.dynasty-chip:hover,.dynasty-chip:focus-visible{border-color:#c99d5c;background:rgba(207,166,100,.16)}
+.dynasty-chip b{font-size:11px}.dynasty-chip small{font-size:9px;opacity:.65;white-space:normal}
+.dynasty-caveat{font-size:9px;line-height:1.5;color:#b9a98f;opacity:.8;margin:7px 0 0}
+@media(max-width:720px){.dynasty-explorer{max-width:none}.dynasty-catalog{max-height:180px}}
