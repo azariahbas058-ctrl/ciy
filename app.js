@@ -1730,7 +1730,7 @@ $("timeline-click").addEventListener("click", e => {
   setWindow(year - w / 2, year + w / 2);
 });
 
-/* V51 · 拖动整段时间窗、滚轮缩放、年份精确定位 */
+/* V55 · 拖动整段时间窗、滚轮缩放、年份精确定位 */
 const timeWindowDrag = $("time-window-drag");
 let windowDrag = null;
 function timelineYearAt(clientX) {
@@ -1823,6 +1823,39 @@ $("year-jump-input").addEventListener("keydown", e => {
   if (e.key === "Enter") { e.preventDefault(); jumpToYear(e.currentTarget.value); }
 });
 $("time-reset-btn").addEventListener("click", () => { stopPlay(); setWindow(T_MIN, T_MAX, true); });
+function exportCurrentWindow() {
+  const start = +tStart.value, end = +tEnd.value;
+  const entities = ENTITIES.filter(e => {
+    const y = e.type === "person" ? (e.birth ?? e.year ?? T_MIN) : (e.year ?? T_MIN);
+    const last = e.type === "person" ? (e.death ?? y) : y;
+    return last >= start && y <= end;
+  }).map(e => ({
+    id: e.id, name: e.name, type: e.type,
+    year: e.year ?? null, dynasty: e.dynasty ?? null
+  }));
+  const payload = {
+    format: "huaxia-star-river-time-window",
+    version: "V55",
+    exportedAt: new Date().toISOString(),
+    window: { start, end, label: fmtYear(start) + " 至 " + fmtYear(end) },
+    entityCount: entities.length,
+    entities
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "huaxia-time-window-" + start + "-" + end + ".json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const status = $("export-status");
+  if (status) {
+    status.textContent = "已导出 " + entities.length + " 条当前时间窗口记录";
+    setTimeout(() => { status.textContent = ""; }, 2400);
+  }
+}
+$("export-window-btn").addEventListener("click", exportCurrentWindow);
+
 
 
 /* 步进与下一事件 */
@@ -1853,7 +1886,7 @@ function loadTerritories() {
   if (territoriesReady || territoriesFailed) return;
   if (typeof TERRITORIES !== "undefined") { initTerritoryLayer(); document.dispatchEvent(new CustomEvent("territories:ready", { detail: { count: TERRITORIES.length } })); if (window.Roam3D) Roam3D.onReady(); return; }
   const s = document.createElement("script");
-  s.src = "territories.js?v=51";
+  s.src = "territories.js?v=55";
   s.onload = () => { initTerritoryLayer(); document.dispatchEvent(new CustomEvent("territories:ready", { detail: { count: TERRITORIES.length } })); if (window.Roam3D) Roam3D.onReady(); };
   s.onerror = () => {
     territoriesFailed = true;
@@ -2561,7 +2594,7 @@ resizeGraph();
 fitView();
 drawGraph();
 if (state.view === "graph" && state.focusId) centerOn(state.focusId);
-const SITE_VERSION = "V51";
+const SITE_VERSION = "V55";
 const SITE_UPDATED = "2026-12-16";
 // 计数随数据变化，勿硬编码。
 $("foot-text").textContent =
