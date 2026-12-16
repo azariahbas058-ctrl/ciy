@@ -1755,10 +1755,10 @@ let territoryLayer = null, terrCur = null, terrNext = null, terrAnim = null;
 let currentTerrName = null, territoriesReady = false, territoriesFailed = false, overlayTs = null;
 function loadTerritories() {
   if (territoriesReady || territoriesFailed) return;
-  if (typeof TERRITORIES !== "undefined") { initTerritoryLayer(); if (window.Roam3D) Roam3D.onReady(); return; }
+  if (typeof TERRITORIES !== "undefined") { initTerritoryLayer(); document.dispatchEvent(new CustomEvent("territories:ready", { detail: { count: TERRITORIES.length } })); if (window.Roam3D) Roam3D.onReady(); return; }
   const s = document.createElement("script");
-  s.src = "territories.js?v=12";
-  s.onload = () => { initTerritoryLayer(); if (window.Roam3D) Roam3D.onReady(); };
+  s.src = "territories.js?v=50";
+  s.onload = () => { initTerritoryLayer(); document.dispatchEvent(new CustomEvent("territories:ready", { detail: { count: TERRITORIES.length } })); if (window.Roam3D) Roam3D.onReady(); };
   s.onerror = () => {
     territoriesFailed = true;
     $("map-note").textContent = "疆域数据未加载，显示示意轮廓";
