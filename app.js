@@ -1740,8 +1740,9 @@ function timelineYearAt(clientX) {
 function syncWindowDrag() {
   if (!timeWindowDrag) return;
   const s = +tStart.value, e = +tEnd.value;
-  timeWindowDrag.style.left = pct(s) + "%";
-  timeWindowDrag.style.width = Math.max(0, pct(e) - pct(s)) + "%";
+  timeWindowDrag.style.left = ((pct(s) + pct(e)) / 2) + "%";
+  timeWindowDrag.style.width = "24px";
+  timeWindowDrag.style.setProperty("--window-width", Math.max(0, pct(e) - pct(s)) + "%");
   timeWindowDrag.setAttribute("aria-valuenow", String(Math.round((s + e) / 2)));
   timeWindowDrag.setAttribute("aria-valuetext", fmtYear(s) + " 至 " + fmtYear(e));
 }
@@ -1792,7 +1793,7 @@ if (timeWindowDrag) {
     setWindow(start, start + width, true);
   });
 }
-$("timeline-click").addEventListener("wheel", e => {
+$("time-window-drag").parentElement.addEventListener("wheel", e => {
   if (e.target === tStart || e.target === tEnd) return;
   e.preventDefault(); stopPlay();
   const oldStart = +tStart.value, oldEnd = +tEnd.value, oldWidth = oldEnd - oldStart;
