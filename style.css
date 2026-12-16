@@ -698,9 +698,11 @@ body.projector .d-desc { font-size: 16px; }
 .year-jump input{width:88px;min-width:0;height:32px;padding:4px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg2);color:var(--ink);font:inherit;font-size:11px}
 .year-jump input:focus{outline:1px solid var(--gold);border-color:var(--gold)}
 .year-jump input::placeholder{color:var(--ink-dim)}
-#time-window-drag{position:absolute;top:5px;height:8px;z-index:2;border:1px solid rgba(226,187,112,.8);border-radius:5px;background:rgba(212,162,78,.2);cursor:grab;touch-action:none;box-sizing:border-box;min-width:8px}
-#time-window-drag::after{content:"";position:absolute;left:50%;top:1px;width:24px;height:4px;transform:translateX(-50%);border-radius:4px;background:rgba(232,202,150,.75);pointer-events:none}
-#time-window-drag:hover{background:rgba(212,162,78,.34);border-color:var(--gold)}
-#time-window-drag.is-dragging{cursor:grabbing;background:rgba(212,162,78,.48);box-shadow:0 0 0 3px rgba(212,162,78,.12)}
+#time-window-drag{position:absolute;top:0;height:18px;width:24px;z-index:2;transform:translateX(-50%);border:0;border-radius:5px;background:transparent;cursor:grab;touch-action:none;box-sizing:border-box}
+#time-window-drag::before{content:"";position:absolute;left:50%;top:5px;width:var(--window-width);height:8px;transform:translateX(-50%);border:1px solid rgba(226,187,112,.8);border-radius:5px;background:rgba(212,162,78,.2);pointer-events:none}
+#time-window-drag::after{content:"";position:absolute;left:50%;top:6px;width:16px;height:6px;transform:translateX(-50%);border-radius:4px;background:rgba(232,202,150,.9);border:1px solid rgba(40,30,18,.6);pointer-events:none}
+#time-window-drag:hover::before{background:rgba(212,162,78,.34);border-color:var(--gold)}
+#time-window-drag.is-dragging{cursor:grabbing}
+#time-window-drag.is-dragging::before{background:rgba(212,162,78,.48);box-shadow:0 0 0 3px rgba(212,162,78,.12)}
 @media(max-width:760px){.year-jump input{width:72px}.roam-bar .hint{display:none}}
 @media(prefers-reduced-motion:reduce){#time-window-drag{transition:none}}
