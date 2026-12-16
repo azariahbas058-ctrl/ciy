@@ -1625,6 +1625,7 @@ function renderRoam(force) {
   tStart.setAttribute("aria-valuetext", fmtYear(s));
   tEnd.setAttribute("aria-valuetext", fmtYear(e));
   $("playhead").style.left = pct(e) + "%";
+  syncWindowDrag();
 
   const events = ENTITIES.filter(x => x.type === "event" && x.year >= s && x.year <= e);
   const persons = ENTITIES.filter(x => x.type === "person" && (x.birth != null || x.death != null) && (x.birth == null ? -9999 : x.birth) <= e && (x.death == null ? 9999 : x.death) >= s);
@@ -1729,6 +1730,100 @@ $("timeline-click").addEventListener("click", e => {
   setWindow(year - w / 2, year + w / 2);
 });
 
+/* V51 · 拖动整段时间窗、滚轮缩放、年份精确定位 */
+const timeWindowDrag = $("time-window-drag");
+let windowDrag = null;
+function timelineYearAt(clientX) {
+  const rect = $("timeline-click").getBoundingClientRect();
+  return T_MIN + clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 1) * (T_MAX - T_MIN);
+}
+function syncWindowDrag() {
+  if (!timeWindowDrag) return;
+  const s = +tStart.value, e = +tEnd.value;
+  timeWindowDrag.style.left = pct(s) + "%";
+  timeWindowDrag.style.width = Math.max(0, pct(e) - pct(s)) + "%";
+  timeWindowDrag.setAttribute("aria-valuenow", String(Math.round((s + e) / 2)));
+  timeWindowDrag.setAttribute("aria-valuetext", fmtYear(s) + " 至 " + fmtYear(e));
+}
+if (timeWindowDrag) {
+  timeWindowDrag.addEventListener("pointerdown", e => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    stopPlay();
+    const s = +tStart.value, en = +tEnd.value;
+    windowDrag = { pointerId: e.pointerId, x: e.clientX, start: s, end: en, moved: false };
+    timeWindowDrag.setPointerCapture(e.pointerId);
+    timeWindowDrag.classList.add("is-dragging");
+    e.preventDefault();
+  });
+  timeWindowDrag.addEventListener("pointermove", e => {
+    if (!windowDrag || e.pointerId !== windowDrag.pointerId) return;
+    const dx = e.clientX - windowDrag.x;
+    if (Math.abs(dx) > 2) windowDrag.moved = true;
+    if (!windowDrag.moved) return;
+    const rect = $("timeline-click").getBoundingClientRect();
+    const delta = dx / Math.max(1, rect.width) * (T_MAX - T_MIN);
+    const width = windowDrag.end - windowDrag.start;
+    let s = windowDrag.start + delta;
+    s = clamp(s, T_MIN, T_MAX - width);
+    setWindow(s, s + width, true);
+  });
+  const endWindowDrag = e => {
+    if (!windowDrag || e.pointerId !== windowDrag.pointerId) return;
+    windowDrag = null;
+    timeWindowDrag.classList.remove("is-dragging");
+    syncWindowDrag();
+  };
+  timeWindowDrag.addEventListener("pointerup", endWindowDrag);
+  timeWindowDrag.addEventListener("pointercancel", endWindowDrag);
+  timeWindowDrag.addEventListener("lostpointercapture", () => {
+    windowDrag = null;
+    timeWindowDrag.classList.remove("is-dragging");
+  });
+  timeWindowDrag.addEventListener("keydown", e => {
+    if (!["ArrowLeft","ArrowRight","PageUp","PageDown","Home","End"].includes(e.key)) return;
+    e.preventDefault(); stopPlay();
+    const width = +tEnd.value - +tStart.value;
+    const step = e.shiftKey || e.key.startsWith("Page") ? Math.max(10, width * .25) : 1;
+    let start = +tStart.value;
+    if (e.key === "Home") start = T_MIN;
+    else if (e.key === "End") start = T_MAX - width;
+    else start += (e.key === "ArrowLeft" || e.key === "PageDown" ? -step : step);
+    start = clamp(start, T_MIN, T_MAX - width);
+    setWindow(start, start + width, true);
+  });
+}
+$("timeline-click").addEventListener("wheel", e => {
+  if (e.target === tStart || e.target === tEnd) return;
+  e.preventDefault(); stopPlay();
+  const oldStart = +tStart.value, oldEnd = +tEnd.value, oldWidth = oldEnd - oldStart;
+  const anchor = timelineYearAt(e.clientX);
+  const ratio = clamp((anchor - oldStart) / oldWidth, 0, 1);
+  const factor = e.deltaY > 0 ? 1.2 : .8;
+  const width = clamp(oldWidth * factor, 20, T_MAX - T_MIN);
+  const start = anchor - ratio * width;
+  setWindow(start, start + width, true);
+}, { passive: false });
+function jumpToYear(raw) {
+  const input = $("year-jump-input");
+  const year = Number(raw);
+  if (!Number.isFinite(year) || String(raw).trim() === "") {
+    input.setCustomValidity("请输入有效年份；公元前请使用负数。");
+    input.reportValidity(); return;
+  }
+  input.setCustomValidity("");
+  const y = clamp(Math.round(year), T_MIN, T_MAX);
+  const width = Math.min(T_MAX - T_MIN, Math.max(20, +tEnd.value - +tStart.value));
+  setWindow(y - width / 2, y + width / 2, true);
+  input.value = String(y);
+  input.blur();
+}
+$("year-jump-btn").addEventListener("click", () => jumpToYear($("year-jump-input").value));
+$("year-jump-input").addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); jumpToYear(e.currentTarget.value); }
+});
+$("time-reset-btn").addEventListener("click", () => { stopPlay(); setWindow(T_MIN, T_MAX, true); });
+
+
 /* 步进与下一事件 */
 function shiftWindow(d) {
   stopPlay();
@@ -1757,7 +1852,7 @@ function loadTerritories() {
   if (territoriesReady || territoriesFailed) return;
   if (typeof TERRITORIES !== "undefined") { initTerritoryLayer(); document.dispatchEvent(new CustomEvent("territories:ready", { detail: { count: TERRITORIES.length } })); if (window.Roam3D) Roam3D.onReady(); return; }
   const s = document.createElement("script");
-  s.src = "territories.js?v=50";
+  s.src = "territories.js?v=51";
   s.onload = () => { initTerritoryLayer(); document.dispatchEvent(new CustomEvent("territories:ready", { detail: { count: TERRITORIES.length } })); if (window.Roam3D) Roam3D.onReady(); };
   s.onerror = () => {
     territoriesFailed = true;
@@ -2465,7 +2560,7 @@ resizeGraph();
 fitView();
 drawGraph();
 if (state.view === "graph" && state.focusId) centerOn(state.focusId);
-const SITE_VERSION = "V50";
+const SITE_VERSION = "V51";
 const SITE_UPDATED = "2026-12-16";
 // 计数随数据变化，勿硬编码。
 $("foot-text").textContent =
