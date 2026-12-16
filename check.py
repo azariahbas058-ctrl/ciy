@@ -49,7 +49,7 @@ print("禁用串检查：" + " / ".join(f"{b}={banned_hit[b]}" for b in banned) 
 print(f"朝代连续性：汉 start={han['start']}，楚汉之争({chuhan['year']}) 归属={'、'.join(belong)}")
 print(f"index.html 中的计数与数据{'一致' if og_ok else '不一致'}（og: {og}）")
 
-ok = (len(E) == 169 and len(R) == 259 and not dangling and dup == 0 and not oob
+ok = (len(E) == 199 and len(R) == 259 and not dangling and dup == 0 and not oob
       and pew_src == len(pew) and all(v == 0 for v in banned_hit.values())
       and not capital_beijing and han["start"] == -206 and belong == ["汉"] and og_ok)
 print("\n结论:", "PASS" if ok else "FAIL")
