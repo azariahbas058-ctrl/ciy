@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'">
 <title>华夏星河 · AI 历史文化知识图谱</title>
-<meta name="description" content="AI + 知识图谱的历史文化交互科普平台：人物/事件关联可视化、时空漫游、AI 对话科普。答案附三元组出典，点开就能查。">
+<meta name="description" content="华夏星河：历史知识图谱、三维时空漫游、全朝代编年、并存政权对照与 AI 历史问答。基于可追溯史料与明确的数据边界。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="华夏星河 · AI 历史文化知识图谱">
-<meta property="og:description" content="人物/事件关联可视化、时空漫游、AI 对话科普。169 实体 · 259 关系 · 西周至清，答案附三元组出典。">
+<meta property="og:description" content="历史知识图谱、三维时空漫游、全朝代编年与并存政权对照。">
 <meta property="og:image" content="https://cvqw4q9l.qwenwork.host/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -19,9 +19,9 @@
 <meta name="twitter:image" content="https://cvqw4q9l.qwenwork.host/share.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="alternate icon" href="favicon.ico">
-<link rel="preload" href="fonts/hx-serif.woff2?v=46" as="font" crossorigin>
-<link rel="stylesheet" href="fonts.css?v=46">
-<link rel="stylesheet" href="style.css?v=46">
+<link rel="preload" href="fonts/hx-serif.woff2?v=47" as="font" crossorigin>
+<link rel="stylesheet" href="fonts.css?v=47">
+<link rel="stylesheet" href="style.css?v=47">
 </head>
 <body>
 <header class="topbar">
@@ -35,6 +35,7 @@
   <nav class="tabs" id="tabs" role="tablist" aria-label="主视图">
     <button class="tab active" data-view="graph" id="tab-graph" role="tab" aria-selected="true" aria-controls="view-graph">关联图谱</button>
     <button class="tab" data-view="roam" id="tab-roam" role="tab" aria-selected="false" aria-controls="view-roam">时空漫游</button>
+    <button class="tab" data-view="chronicle" id="tab-chronicle" role="tab" aria-selected="false" aria-controls="view-chronicle">历史编年</button>
     <button class="tab" data-view="chat" id="tab-chat" role="tab" aria-selected="false" aria-controls="view-chat">AI 对话</button>
   </nav>
   <div class="top-actions">
@@ -199,7 +200,52 @@
     </div>
   </section>
 
-  <!-- ═══ 视图三：AI 对话 ═══ -->
+  <!-- ═══ 视图三：历史编年与政权对照 ═══ -->
+  <section class="view chronicle-view" id="view-chronicle" role="tabpanel" aria-labelledby="tab-chronicle">
+    <div class="chronicle-head">
+      <div><div class="chronicle-kicker">HISTORY ATLAS · V47</div><h2>华夏编年 · 历史对照实验室</h2>
+      <p>把长时段历史拆成可检索、可比较、可回到地图的时间结构。并存政权各自保留独立时间线。</p></div>
+      <div class="chronicle-head-badge">史料边界优先 · 不以示意疆域代替史实</div>
+    </div>
+    <div class="chronicle-metrics" aria-label="历史资料统计">
+      <article><b id="ch-metric-polities">—</b><span>王朝 / 政权目录</span></article>
+      <article><b id="ch-metric-events">—</b><span>可检索历史事件</span></article>
+      <article><b id="ch-metric-maps">—</b><span>已有疆域示意图层</span></article>
+      <article><b id="ch-metric-years">—</b><span>覆盖时间跨度（年）</span></article>
+    </div>
+    <div class="chronicle-grid">
+      <section class="chronicle-panel chronicle-events-panel">
+        <div class="chronicle-panel-head"><div><span class="chronicle-index">01 / CHRONOLOGY</span><h3>历史事件长卷</h3></div><span id="ch-event-count" class="chronicle-count"></span></div>
+        <div class="chronicle-filters">
+          <input id="ch-event-search" type="search" placeholder="搜索事件、人物、地点或关键词…" aria-label="搜索历史事件">
+          <select id="ch-event-category" aria-label="按事件类别筛选"><option value="">全部类别</option></select>
+          <select id="ch-event-era" aria-label="按时代筛选"><option value="">全部年代</option><option value="ancient">先秦</option><option value="imperial">秦汉至清</option><option value="modern">近现代</option></select>
+        </div>
+        <div id="ch-event-list" class="chronicle-event-list" aria-live="polite"></div>
+        <p class="chronicle-footnote">事件来自当前知识图谱的已收录实体；列表不代表该时期全部历史事件。点击事件可查看原有实体详情。</p>
+      </section>
+      <div class="chronicle-side">
+        <section class="chronicle-panel">
+          <div class="chronicle-panel-head"><div><span class="chronicle-index">02 / SAME YEAR</span><h3>同一时刻 · 并存政权</h3></div><span id="ch-year-label" class="chronicle-year-label">公元618年</span></div>
+          <input id="ch-year" class="chronicle-year-slider" type="range" min="-2070" max="2026" step="1" value="618" aria-label="选择历史年份">
+          <div class="chronicle-year-ends"><span>前2070年</span><span>2026年</span></div>
+          <div id="ch-concurrent-list" class="chronicle-concurrent-list"></div>
+          <p class="chronicle-footnote">按目录起止年计算时间重叠。历史时期、集合型条目与国家政权分开展示；同时存在不自动代表战争或统属关系。</p>
+        </section>
+        <section class="chronicle-panel chronicle-compare-panel">
+          <div class="chronicle-panel-head"><div><span class="chronicle-index">03 / COMPARISON</span><h3>双政权时间对照</h3></div></div>
+          <div class="chronicle-compare-selects">
+            <label>对象 A<select id="ch-compare-a" aria-label="选择对照政权 A"></select></label>
+            <label>对象 B<select id="ch-compare-b" aria-label="选择对照政权 B"></select></label>
+          </div>
+          <div id="ch-compare-result" class="chronicle-compare-result" aria-live="polite"></div>
+        </section>
+      </div>
+    </div>
+    <div class="chronicle-data-note"><b>数据说明</b><span>79 项目录不等于 79 套精确疆域。当前三维疆域只对已有地图图层的政权显示；其余条目提供时间、都城记载与目录说明，不绘制未经核验的边界。纪年采用目录通行值，存疑处以条目说明为准。</span></div>
+  </section>
+
+  <!-- ═══ 视图四：AI 对话 ═══ -->
   <section class="view" id="view-chat" role="tabpanel" aria-labelledby="tab-chat">
     <div class="chat-wrap">
       <div class="chat-head">
@@ -269,14 +315,15 @@
 
 <footer class="foot" id="foot-text"></footer>
 
-<script src="data.js?v=46"></script>
-<script src="qa.js?v=46"></script>
-<script src="dem.js?v=46"></script>
-<script src="detail.js?v=46"></script>
-<script src="hydro.js?v=46"></script>
-<script src="terrain3d.js?v=46"></script>
-<script src="roam3d.js?v=46"></script>
-<script src="visual.js?v=46"></script>
-<script src="app.js?v=46"></script>
+<script src="data.js?v=47"></script>
+<script src="qa.js?v=47"></script>
+<script src="dem.js?v=47"></script>
+<script src="detail.js?v=47"></script>
+<script src="hydro.js?v=47"></script>
+<script src="terrain3d.js?v=47"></script>
+<script src="roam3d.js?v=47"></script>
+<script src="visual.js?v=47"></script>
+<script src="app.js?v=47"></script>
+<script src="chronicle.js?v=47"></script>
 </body>
 </html>
