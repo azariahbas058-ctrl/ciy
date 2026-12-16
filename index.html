@@ -8,7 +8,7 @@
 <meta name="description" content="华夏星河：历史知识图谱、三维时空漫游、全朝代编年、并存政权对照与 AI 历史问答。基于可追溯史料与明确的数据边界。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="华夏星河 · AI 历史文化知识图谱">
-<meta property="og:description" content="历史知识图谱、三维时空漫游、全朝代编年与并存政权对照。">
+<meta property="og:description" content="199 个历史实体 · 259 条关系 · 历史编年、并存政权对照、人物地点典籍档案与史料关系探索。">
 <meta property="og:image" content="https://cvqw4q9l.qwenwork.host/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -19,9 +19,9 @@
 <meta name="twitter:image" content="https://cvqw4q9l.qwenwork.host/share.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="alternate icon" href="favicon.ico">
-<link rel="preload" href="fonts/hx-serif.woff2?v=47" as="font" crossorigin>
-<link rel="stylesheet" href="fonts.css?v=47">
-<link rel="stylesheet" href="style.css?v=47">
+<link rel="preload" href="fonts/hx-serif.woff2?v=50" as="font" crossorigin>
+<link rel="stylesheet" href="fonts.css?v=50">
+<link rel="stylesheet" href="style.css?v=50">
 </head>
 <body>
 <header class="topbar">
@@ -203,7 +203,7 @@
   <!-- ═══ 视图三：历史编年与政权对照 ═══ -->
   <section class="view chronicle-view" id="view-chronicle" role="tabpanel" aria-labelledby="tab-chronicle">
     <div class="chronicle-head">
-      <div><div class="chronicle-kicker">HISTORY ATLAS · V47</div><h2>华夏编年 · 历史对照实验室</h2>
+      <div><div class="chronicle-kicker">HISTORY ATLAS · V50</div><h2>华夏编年 · 历史对照实验室</h2>
       <p>把长时段历史拆成可检索、可比较、可回到地图的时间结构。并存政权各自保留独立时间线。</p></div>
       <div class="chronicle-head-badge">史料边界优先 · 不以示意疆域代替史实</div>
     </div>
@@ -242,7 +242,29 @@
         </section>
       </div>
     </div>
-    <div class="chronicle-data-note"><b>数据说明</b><span>79 项目录不等于 79 套精确疆域。当前三维疆域只对已有地图图层的政权显示；其余条目提供时间、都城记载与目录说明，不绘制未经核验的边界。纪年采用目录通行值，存疑处以条目说明为准。</span></div>
+    
+<section class="chronicle-archive-section">
+ <div class="chronicle-archive-heading"><div><span class="chronicle-index">04 / KNOWLEDGE ARCHIVE</span><h3>历史实体档案 · 关系与史料索引</h3><p>人物、事件、地点、典籍统一检索；每条档案回链至原始实体与关系记录。</p></div><div class="chronicle-archive-stamp">SOURCE FIRST <b>V50</b></div></div>
+ <div class="chronicle-archive-stats"><span><b id="ch-archive-total">—</b>全部实体</span><span><b id="ch-archive-cited">—</b>已填写出典</span><span><b id="ch-archive-links">—</b>关系总数</span><span><b id="ch-archive-tags">—</b>主题标签</span></div>
+ <div class="chronicle-archive-grid">
+  <section class="chronicle-panel chronicle-browser-panel">
+   <div class="chronicle-panel-head"><div><span class="chronicle-index">05 / ENTITY INDEX</span><h3>实体检索</h3></div><span id="ch-archive-count" class="chronicle-count"></span></div>
+   <div class="chronicle-archive-filters">
+    <input id="ch-archive-search" type="search" placeholder="名称、别名、简介、出典、标签…" aria-label="搜索历史实体">
+    <select id="ch-archive-type" aria-label="实体类型"><option value="">全部类型</option><option value="person">人物</option><option value="event">事件</option><option value="place">地点</option><option value="work">典籍</option></select>
+    <select id="ch-archive-tag" aria-label="主题标签"><option value="">全部主题</option></select>
+    <select id="ch-archive-source" aria-label="出典状态"><option value="">全部出典状态</option><option value="cited">已填写出典</option><option value="uncited">未单独填写出典</option></select>
+    <select id="ch-archive-sort" aria-label="排序方式"><option value="time-desc">年代：由近及远</option><option value="time-asc">年代：由远及近</option><option value="links">关系数量：由多到少</option><option value="name">名称：拼音序</option></select>
+   </div>
+   <div id="ch-archive-results" class="chronicle-archive-results" aria-live="polite"></div>
+   <p class="chronicle-footnote">仅覆盖当前已收录实体；未填写独立出典的条目会明确标注。</p>
+  </section>
+  <section class="chronicle-panel chronicle-inspector-panel">
+   <div class="chronicle-panel-head"><div><span class="chronicle-index">06 / SOURCE & NETWORK</span><h3>档案与关系追踪</h3></div><span class="chronicle-count">可沿关系继续探索</span></div>
+   <div id="ch-archive-inspector" class="chronicle-inspector" aria-live="polite"><div class="chronicle-empty">从左侧选择一条档案，查看出典、存疑说明与关联实体。</div></div>
+  </section>
+ </div>
+</section>\n<div class="chronicle-data-note"><b>数据说明</b><span>79 项目录不等于 79 套精确疆域。当前三维疆域只对已有地图图层的政权显示；其余条目提供时间、都城记载与目录说明，不绘制未经核验的边界。纪年采用目录通行值，存疑处以条目说明为准。出典缺失只表示字段未填写，不代表自动判定史实真伪。</span></div>
   </section>
 
   <!-- ═══ 视图四：AI 对话 ═══ -->
@@ -315,15 +337,15 @@
 
 <footer class="foot" id="foot-text"></footer>
 
-<script src="data.js?v=47"></script>
-<script src="qa.js?v=47"></script>
-<script src="dem.js?v=47"></script>
-<script src="detail.js?v=47"></script>
-<script src="hydro.js?v=47"></script>
-<script src="terrain3d.js?v=47"></script>
-<script src="roam3d.js?v=47"></script>
-<script src="visual.js?v=47"></script>
-<script src="app.js?v=47"></script>
-<script src="chronicle.js?v=47"></script>
+<script src="data.js?v=50"></script>
+<script src="qa.js?v=50"></script>
+<script src="dem.js?v=50"></script>
+<script src="detail.js?v=50"></script>
+<script src="hydro.js?v=50"></script>
+<script src="terrain3d.js?v=50"></script>
+<script src="roam3d.js?v=50"></script>
+<script src="visual.js?v=50"></script>
+<script src="app.js?v=50"></script>
+<script src="chronicle.js?v=50"></script>
 </body>
 </html>
