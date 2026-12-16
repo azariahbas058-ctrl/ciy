@@ -2465,11 +2465,11 @@ resizeGraph();
 fitView();
 drawGraph();
 if (state.view === "graph" && state.focusId) centerOn(state.focusId);
-const SITE_VERSION = "V47";
+const SITE_VERSION = "V50";
 const SITE_UPDATED = "2026-12-16";
 // 计数随数据变化，勿硬编码。
 $("foot-text").textContent =
-  `历史知识图谱：${ENTITIES.length} 个实体 · ${RELATIONS.length} 条关系 · 全朝代目录 ${DYNASTY_CATALOG.length} 项（含并存政权）· 历史编年与同期对照。疆域轮廓为时代级示意，争议年代与边界需结合史料核验。 · ${SITE_VERSION} · ${SITE_UPDATED}`;
+  `历史知识图谱：${ENTITIES.length} 个实体 · ${RELATIONS.length} 条关系 · 全朝代目录 ${DYNASTY_CATALOG.length} 项（含并存政权）· 历史编年、同期对照与史料档案。疆域轮廓为时代级示意，争议年代与边界需结合史料核验。 · ${SITE_VERSION} · ${SITE_UPDATED}`;
 
 const SUGGESTS = [
   "玄奘是谁？",
