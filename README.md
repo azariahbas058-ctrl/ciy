@@ -13,7 +13,7 @@ style.css       暗底古籍风 + 年代带视觉令牌（visual.js 同步）
 app.js          状态/hash路由/抽屉/时间轴/AI问答（含模型设置）
 chronicle.js    V50 历史编年、同期政权检索、双政权时间对照、实体档案、出典与关系追踪（仅使用已有目录/实体）
 qa.js           本地图谱检索问答引擎（意图分支 a–i）
-data.js         169 实体 / 259 关系 / 朝代 / 事件别名（出典级 source、note 存疑标注）
+data.js         199 实体 / 259 关系 / 朝代 / 事件别名（出典级 source、note 存疑标注）
 territories.js  14 朝疆域（自绘示意，非精确历史边界；三国三分/南北朝两块）
 terrain3d.js    WebGL1 地形：DEM/china-hi/瓦片四级 LOD、分层设色、逐像素法线、河湖、雾
 roam3d.js       疆域屏幕空间模板填充、镜头自适应、HUD、演变条、标注
