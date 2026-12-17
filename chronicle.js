@@ -90,20 +90,7 @@ function initChronology(){
  ["ch-event-search","ch-event-category","ch-event-era"].forEach(id=>$(id).addEventListener(id==="ch-event-search"?"input":"change",renderEvents));
  $("ch-year").addEventListener("input",renderConcurrent);
  $("ch-event-list").addEventListener("click",e=>{const btn=e.target.closest("[data-event-id]");if(!btn)return;const item=events.find(x=>x.id===btn.dataset.eventId);if(item)goToEntity(item);});
-  renderCompare();renderConcurrent();renderEvents();
- /* v45→v50 同源修补：疆域层数此前恒为 0——TERRITORIES 由 app.js 在进入漫游视图时才动态注入，
-    编年视图先到时读不到。主动触发同一加载并在就绪后回填指标（不重复注入，失败静默保持 0）。 */
-  if(!mapCount&&typeof loadTerritories==="function"){
-    loadTerritories();
-    let tries=0;
-    const iv=setInterval(()=>{tries++;
-      if(typeof TERRITORIES!=="undefined"&&TERRITORIES.length){
-        clearInterval(iv);
-        const el=$("ch-metric-maps");
-        if(el)el.textContent=TERRITORIES.length.toLocaleString("zh-CN");
-      }else if(tries>25)clearInterval(iv);
-    },300);
-  }
+ renderCompare();renderConcurrent();renderEvents();
 }
 
 function initArchive(){
