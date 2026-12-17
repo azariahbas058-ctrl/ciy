@@ -141,7 +141,7 @@ window.Terrain3D = (function () {
   }
 
   /* ── GL ── */
-  let gl = null, canvas = null, hasDeriv = false;
+  let gl = null, canvas = null, hasDeriv = false, FRAG_PREC = "mediump";
   let prog = null, terrainBuf = null, terrainIdx = null, nIdx = 0, useU32 = false;
   let lineProg = null, coastBuf = null, nCoast = 0, seaProg = null, seaBuf = null; // v42：无限海平面（替代 v41 背景光晕）
   let scrProg = null, scrBuf = null; // v25 任务D：补丁区域屏幕掩码（排除基础网格双 overdraw）
@@ -199,8 +199,8 @@ window.Terrain3D = (function () {
         c *= 1.0 - 0.10 * line;
       }` : "";
     return head + `
-    precision mediump float;
-    varying float vE; varying vec3 vW; varying vec2 vLL;
+    precision ${FRAG_PREC} float;
+    varying mediump float vE; varying mediump vec3 vW; varying mediump vec2 vLL;
     uniform vec3 uEye; uniform vec2 uFog; uniform vec3 uFogColor; uniform float uNear;
     uniform sampler2D uSurf; uniform float uDetailAmt; uniform vec2 uTexel; uniform float uNK;
     uniform float uFarF; uniform float uAlpha; uniform float uNearOn; uniform float uFine3;
@@ -288,6 +288,13 @@ window.Terrain3D = (function () {
         float d = max(dot(n, L), 0.0);
         float shade = 0.30 + 1.25 * pow(d, 1.45);
         c = base * shade;
+        // v57 画质：高地边缘保留一点环境光，平缓高原增加柔和冷光，避免大面积色带发平
+        vec3 viewDir = normalize(uEye - vW);
+        float facing = clamp(dot(n, viewDir), 0.0, 1.0);
+        float rim = pow(1.0 - facing, 2.0);
+        float ambient = 0.94 + 0.06 * rim;
+        float plateauGlow = smoothstep(3600.0, 6200.0, eH) * (1.0 - slope) * 0.08;
+        c *= ambient + plateauGlow;
         ${contour}
       }
       // v41 §4：统一调色（逐像素、不动色带常量）：①每通道增益 ②高海拔平地 lift（高原）③陡坡压暗（山地）
@@ -303,7 +310,7 @@ window.Terrain3D = (function () {
       c = mix(uSeaG, c, edgeFade);
       float dn = length(vW - uEye);
       float fog = smoothstep(uFog.x, uFog.y, dn);
-      c = mix(c, uFogColor, fog * 0.15); // v40 阶段2 §6.2：雾只作远景防截断，混合 0.30→0.15
+      c = mix(c, uFogColor, fog * 0.22); // v57 画质：远景轻雾分离层次，避免地形边缘突兀截断
       gl_FragColor = vec4(c, uAlpha); // v25 任务D：补丁交叉淡入用
     }`;
   }
@@ -1203,6 +1210,8 @@ window.Terrain3D = (function () {
     if (!gl) return false;
     try {
       hasDeriv = !!gl.getExtension("OES_standard_derivatives");
+      const hp = gl.getShaderPrecisionFormat && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+      FRAG_PREC = hp && hp.precision > 0 ? "highp" : "mediump"; // v57 画质：支持时提高片元高程与光照计算精度
       const dbg = gl.getExtension("WEBGL_debug_renderer_info");
       if (dbg) SOFTWARE = /swiftshader|software|llvmpipe|basic render/i.test(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL));
       prog = program(VS, fsSource());
