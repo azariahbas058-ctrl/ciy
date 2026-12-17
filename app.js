@@ -1629,10 +1629,11 @@ function renderRoam(force) {
 
   const events = ENTITIES.filter(x => x.type === "event" && x.year >= s && x.year <= e);
   const persons = ENTITIES.filter(x => x.type === "person" && (x.birth != null || x.death != null) && (x.birth == null ? -9999 : x.birth) <= e && (x.death == null ? 9999 : x.death) >= s);
+  const places = ENTITIES.filter(x => x.type === "place");
   const wanted = new Set([...events, ...persons].map(x => x.id));
 
   if (window.Roam3D && Roam3D.active) {
-    Roam3D.sync(s, e, events, persons);
+    Roam3D.sync(s, e, events, persons, places);
   } else {
     updateTerritory(e, true);
     // 复用 SVG 节点：只增建/显隐，不重建（地点常显，不参与显隐）
