@@ -706,3 +706,20 @@ body.projector .d-desc { font-size: 16px; }
 #time-window-drag.is-dragging::before{background:rgba(212,162,78,.48);box-shadow:0 0 0 3px rgba(212,162,78,.12)}
 @media(max-width:760px){.year-jump input{width:72px}.roam-bar .hint{display:none}}
 @media(prefers-reduced-motion:reduce){#time-window-drag{transition:none}}
+
+/* v57 画质增强：地图边缘轻微压暗，集中视觉到地形与疆域 */
+#view-roam .map-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 48%, rgba(4,8,10,.28) 100%);
+}
+#view-roam .roam-hud {
+  box-shadow: 0 8px 24px rgba(0,0,0,.32);
+  backdrop-filter: blur(7px);
+}
+#view-roam .terrain-panel {
+  box-shadow: 0 12px 30px rgba(0,0,0,.42);
+}
