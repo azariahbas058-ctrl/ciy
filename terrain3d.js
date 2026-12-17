@@ -732,6 +732,8 @@ window.Terrain3D = (function () {
   const RETRY = [500, 1500, 4000];
   const tileCache = new Map(), tileMiss = new Set(), tileInflight = new Map();
   let tileQueue = [], tileActive = 0, tileLoaded = 0, lodBusyKey = null;
+  let onTileProgress = null;
+  function notifyTileProgress() { if (onTileProgress) onTileProgress(); } // v58：后台瓦片完成后唤醒一次按需渲染
   let patch = null, patchPrev = null, lodLevel = 6, lodLog = -1, patchFine = 0;
   const tileKey = (z, x, y) => z + "/" + x + "/" + y;
   const cacheLimit = () => (MOBILE || SOFTWARE || Number(navigator.deviceMemory || 4) <= 2) ? 24 : MAX_TILES;
@@ -741,8 +743,8 @@ window.Terrain3D = (function () {
   function coverReady(z) {
     if (!coverP[z]) coverP[z] = fetch("tiles/" + z + "/index.json")
       .then(r => (r.ok ? r.json() : []))
-      .then(a => { covers[z] = new Set(a); })
-      .catch(() => { covers[z] = new Set(); });
+      .then(a => { covers[z] = new Set(a); notifyTileProgress(); })
+      .catch(() => { covers[z] = new Set(); notifyTileProgress(); });
     return coverP[z];
   }
   const hasTile = (z, x, y) => !!covers[z] && covers[z].has(x + "/" + y);
@@ -787,7 +789,10 @@ window.Terrain3D = (function () {
       return v;
     });
     tileInflight.set(key, p);
-    p.then(() => tileInflight.delete(key), () => tileInflight.delete(key));
+    p.then(
+      () => { tileInflight.delete(key); notifyTileProgress(); },
+      () => { tileInflight.delete(key); notifyTileProgress(); }
+    );
     return p;
   }
   function pump() {
@@ -1039,6 +1044,7 @@ window.Terrain3D = (function () {
     else if (patch) delPatch(patch);
     patch = { buf, ib, tex, n: idx.length, u32, gw, gh, region, t0: now, fadeOut: 0, z, relief: prange,
               key: key || (z + ":" + need.map(t => t.join(",")).join(";")) };
+    notifyTileProgress(); // v58：补丁生成后再唤醒一次，继续评估更高 LOD
   }
   function delPatch(p) { gl.deleteBuffer(p.buf); gl.deleteBuffer(p.ib); gl.deleteTexture(p.tex); }
   function drawOne(p, alpha, masked) {
@@ -1437,6 +1443,7 @@ window.Terrain3D = (function () {
     get tileCount() { return tileLoaded; },
     get patchFineRatio() { return patchFine; },
     set onReady(fn) { onReady = fn; },
+    set onTileProgress(fn) { onTileProgress = fn; },
     program, matMul, matInvert, HSCALE, RIVERS, RIVER_NAMES, LAKES,
     get shadeTex() { return shadeTex; },
     get hiAnimating() { return hiFading; }, // v33：hi 淡入淡出期间需要连续帧
