@@ -85,7 +85,7 @@ window.Terrain3D = (function () {
     };
     const loadDetail = () => {
       if (typeof window.DETAIL3D === "undefined") { buildSurfTex(); finish(); return; }
-      const dn = (MOBILE || SOFTWARE) ? 512 : window.DETAIL3D.n;
+      const dn = (MOBILE || SOFTWARE || Number(navigator.deviceMemory || 4) <= 4) ? 512 : window.DETAIL3D.n;
       pngToBytes(window.DETAIL3D.png, dn, dn, out => {
         if (out) { detailBytes = out; detailN = dn; }
         buildSurfTex();
@@ -141,7 +141,7 @@ window.Terrain3D = (function () {
   }
 
   /* ── GL ── */
-  let gl = null, canvas = null, hasDeriv = false;
+  let gl = null, canvas = null, hasDeriv = false, FRAG_PREC = "mediump";
   let prog = null, terrainBuf = null, terrainIdx = null, nIdx = 0, useU32 = false;
   let lineProg = null, coastBuf = null, nCoast = 0, seaProg = null, seaBuf = null; // v42：无限海平面（替代 v41 背景光晕）
   let scrProg = null, scrBuf = null; // v25 任务D：补丁区域屏幕掩码（排除基础网格双 overdraw）
@@ -199,8 +199,8 @@ window.Terrain3D = (function () {
         c *= 1.0 - 0.10 * line;
       }` : "";
     return head + `
-    precision mediump float;
-    varying float vE; varying vec3 vW; varying vec2 vLL;
+    precision ${FRAG_PREC} float;
+    varying mediump float vE; varying mediump vec3 vW; varying mediump vec2 vLL;
     uniform vec3 uEye; uniform vec2 uFog; uniform vec3 uFogColor; uniform float uNear;
     uniform sampler2D uSurf; uniform float uDetailAmt; uniform vec2 uTexel; uniform float uNK;
     uniform float uFarF; uniform float uAlpha; uniform float uNearOn; uniform float uFine3;
@@ -288,6 +288,13 @@ window.Terrain3D = (function () {
         float d = max(dot(n, L), 0.0);
         float shade = 0.30 + 1.25 * pow(d, 1.45);
         c = base * shade;
+        // v57 画质：高地边缘保留一点环境光，平缓高原增加柔和冷光，避免大面积色带发平
+        vec3 viewDir = normalize(uEye - vW);
+        float facing = clamp(dot(n, viewDir), 0.0, 1.0);
+        float rim = pow(1.0 - facing, 2.0);
+        float ambient = 0.94 + 0.06 * rim;
+        float plateauGlow = smoothstep(3600.0, 6200.0, eH) * (1.0 - slope) * 0.08;
+        c *= ambient + plateauGlow;
         ${contour}
       }
       // v41 §4：统一调色（逐像素、不动色带常量）：①每通道增益 ②高海拔平地 lift（高原）③陡坡压暗（山地）
@@ -303,7 +310,7 @@ window.Terrain3D = (function () {
       c = mix(uSeaG, c, edgeFade);
       float dn = length(vW - uEye);
       float fog = smoothstep(uFog.x, uFog.y, dn);
-      c = mix(c, uFogColor, fog * 0.15); // v40 阶段2 §6.2：雾只作远景防截断，混合 0.30→0.15
+      c = mix(c, uFogColor, fog * 0.22); // v57 画质：远景轻雾分离层次，避免地形边缘突兀截断
       gl_FragColor = vec4(c, uAlpha); // v25 任务D：补丁交叉淡入用
     }`;
   }
@@ -720,13 +727,14 @@ window.Terrain3D = (function () {
      缺瓦比例超阈值才判定补丁不可用（此时 roam3d 由 T.zoomMin 把缩放下限兜到 12）。 */
   const T_STEP = { 6: 0.14, 7: 0.07, 8: 0.035, 9: 0.0175, 10: 0.00875, 11: 0.004375 }, T_SPAN = { 6: 35.84, 7: 17.92, 8: 8.96, 9: 4.48, 10: 2.24, 11: 1.12 };
   const MAXV = 700000;      // 补丁顶点上限：超限缩「区域」，绝不放大 step（不拿清晰度换帧率）
-  const MAX_TILES = 48;     // LRU：本级 + 下一级预取同时驻留
+  const MAX_TILES = 48;     // 高端设备上限；低内存设备在 cacheLimit() 中降为 24
   const MISS_RATIO = 0.35;  // 缺瓦比例上限：超过即判补丁不可用，避免把 z6 装成 z9
   const RETRY = [500, 1500, 4000];
   const tileCache = new Map(), tileMiss = new Set(), tileInflight = new Map();
   let tileQueue = [], tileActive = 0, tileLoaded = 0, lodBusyKey = null;
   let patch = null, patchPrev = null, lodLevel = 6, lodLog = -1, patchFine = 0;
   const tileKey = (z, x, y) => z + "/" + x + "/" + y;
+  const cacheLimit = () => (MOBILE || SOFTWARE || Number(navigator.deviceMemory || 4) <= 2) ? 24 : MAX_TILES;
   /* v29：各级覆盖清单（tiles/{z}/index.json，与目录同步；扩区域后重新生成）。
      覆盖外不发请求 → 零 404，采样降父级；z6–z9 清单初始化预载（合计约 1.2KB），z10 懒加载。 */
   const covers = {}, coverP = {};
@@ -738,7 +746,7 @@ window.Terrain3D = (function () {
     return coverP[z];
   }
   const hasTile = (z, x, y) => !!covers[z] && covers[z].has(x + "/" + y);
-  function trimCache() { while (tileCache.size > MAX_TILES) tileCache.delete(tileCache.keys().next().value); }
+  function trimCache() { while (tileCache.size > cacheLimit()) tileCache.delete(tileCache.keys().next().value); }
   /* 单次请求：2s 超时；错误带 code 以区分 404（重试无意义）与超时（值得退避） */
   function fetchOnce(z, x, y) {
     return new Promise((res, rej) => {
@@ -1197,11 +1205,13 @@ window.Terrain3D = (function () {
   }
   function init(cv) {
     canvas = cv;
-    gl = canvas.getContext("webgl", { antialias: true, alpha: false, stencil: true })
-      || canvas.getContext("experimental-webgl", { stencil: true });
+    gl = canvas.getContext("webgl", { antialias: false, alpha: false, stencil: true, preserveDrawingBuffer: false, powerPreference: "high-performance" })
+      || canvas.getContext("experimental-webgl", { antialias: false, alpha: false, stencil: true, preserveDrawingBuffer: false });
     if (!gl) return false;
     try {
       hasDeriv = !!gl.getExtension("OES_standard_derivatives");
+      const hp = gl.getShaderPrecisionFormat && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+      FRAG_PREC = hp && hp.precision > 0 ? "highp" : "mediump"; // v57 画质：支持时提高片元高程与光照计算精度
       const dbg = gl.getExtension("WEBGL_debug_renderer_info");
       if (dbg) SOFTWARE = /swiftshader|software|llvmpipe|basic render/i.test(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL));
       prog = program(VS, fsSource());
@@ -1256,6 +1266,8 @@ window.Terrain3D = (function () {
     if (!canvas) return;
     const on = !!patch && !patch.fadeOut;
     canvas.dataset.lod = String(lodLevel);
+    canvas.dataset.dpr = String(DPR);
+    canvas.dataset.tileCache = tileCache.size + "/" + cacheLimit();
     canvas.dataset.patch = on ? "on" : "off";
     canvas.dataset.tiles = String(tileLoaded);
     canvas.dataset.ready = ready ? "1" : "0"; // v30：首帧竞态观测（0=DEM 仍在异步解码）

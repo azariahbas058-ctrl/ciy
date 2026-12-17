@@ -19,9 +19,9 @@
 <meta name="twitter:image" content="https://cvqw4q9l.qwenwork.host/share.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="alternate icon" href="favicon.ico">
-<link rel="preload" href="fonts/hx-serif.woff2?v=50" as="font" crossorigin>
-<link rel="stylesheet" href="fonts.css?v=50">
-<link rel="stylesheet" href="style.css?v=50">
+<link rel="preload" href="fonts/hx-serif.woff2?v=55" as="font" crossorigin>
+<link rel="stylesheet" href="fonts.css?v=55">
+<link rel="stylesheet" href="style.css?v=57">
 </head>
 <body>
 <header class="topbar">
@@ -118,6 +118,13 @@
       <select id="dynasty-jump" aria-label="跳转朝代">
         <option value="">跳转朝代…</option>
       </select>
+      <div class="year-jump" role="group" aria-label="按年份定位">
+        <input id="year-jump-input" type="number" min="-2070" max="2026" step="1" inputmode="numeric" placeholder="年份…" aria-label="输入年份，公元前使用负数">
+        <button id="year-jump-btn" class="ghost-btn" type="button" title="将时间窗定位到输入年份">定位</button>
+      </div>
+      <button id="time-reset-btn" class="ghost-btn" type="button" title="显示完整时间范围">全时段</button>
+      <button id="export-window-btn" class="ghost-btn" type="button" title="导出当前时间窗口">导出窗口</button>
+      <span id="export-status" class="sr-only" aria-live="polite"></span>
       <div class="more-wrap">
         <button id="more-btn" class="ghost-btn" aria-haspopup="true" aria-expanded="false" title="倍速 / 5年步进 / 下一事件">更多 ⋯</button>
         <div id="more-menu" class="more-menu hidden">
@@ -193,6 +200,7 @@
         <div id="timeline-click" class="timeline-click" aria-hidden="true"></div>
         <div id="playhead" class="playhead" aria-hidden="true"></div>
         <div id="focus-cursor" class="focus-cursor hidden" aria-hidden="true"></div>
+        <div id="time-window-drag" class="time-window-drag" role="slider" tabindex="0" aria-label="拖动时间窗口" aria-valuemin="-2070" aria-valuemax="2026" aria-valuenow="-600"></div>
         <input type="range" id="t-start" min="-2070" max="2026" step="1" value="-600" aria-label="时间窗起点">
         <input type="range" id="t-end" min="-2070" max="2026" step="1" value="-100" aria-label="时间窗终点">
       </div>
@@ -203,7 +211,7 @@
   <!-- ═══ 视图三：历史编年与政权对照 ═══ -->
   <section class="view chronicle-view" id="view-chronicle" role="tabpanel" aria-labelledby="tab-chronicle">
     <div class="chronicle-head">
-      <div><div class="chronicle-kicker">HISTORY ATLAS · V50</div><h2>华夏编年 · 历史对照实验室</h2>
+      <div><div class="chronicle-kicker">HISTORY ATLAS · V55</div><h2>华夏编年 · 历史对照实验室</h2>
       <p>把长时段历史拆成可检索、可比较、可回到地图的时间结构。并存政权各自保留独立时间线。</p></div>
       <div class="chronicle-head-badge">史料边界优先 · 不以示意疆域代替史实</div>
     </div>
@@ -244,7 +252,7 @@
     </div>
     
 <section class="chronicle-archive-section">
- <div class="chronicle-archive-heading"><div><span class="chronicle-index">04 / KNOWLEDGE ARCHIVE</span><h3>历史实体档案 · 关系与史料索引</h3><p>人物、事件、地点、典籍统一检索；每条档案回链至原始实体与关系记录。</p></div><div class="chronicle-archive-stamp">SOURCE FIRST <b>V50</b></div></div>
+ <div class="chronicle-archive-heading"><div><span class="chronicle-index">04 / KNOWLEDGE ARCHIVE</span><h3>历史实体档案 · 关系与史料索引</h3><p>人物、事件、地点、典籍统一检索；每条档案回链至原始实体与关系记录。</p></div><div class="chronicle-archive-stamp">SOURCE FIRST <b>V55</b></div></div>
  <div class="chronicle-archive-stats"><span><b id="ch-archive-total">—</b>全部实体</span><span><b id="ch-archive-cited">—</b>已填写出典</span><span><b id="ch-archive-links">—</b>关系总数</span><span><b id="ch-archive-tags">—</b>主题标签</span></div>
  <div class="chronicle-archive-grid">
   <section class="chronicle-panel chronicle-browser-panel">
@@ -337,15 +345,15 @@
 
 <footer class="foot" id="foot-text"></footer>
 
-<script src="data.js?v=50"></script>
-<script src="qa.js?v=50"></script>
-<script src="dem.js?v=50"></script>
-<script src="detail.js?v=50"></script>
-<script src="hydro.js?v=50"></script>
-<script src="terrain3d.js?v=50"></script>
-<script src="roam3d.js?v=50"></script>
-<script src="visual.js?v=50"></script>
-<script src="app.js?v=50"></script>
-<script src="chronicle.js?v=50"></script>
+<script src="data.js?v=55"></script>
+<script src="qa.js?v=55"></script>
+<script src="dem.js?v=55"></script>
+<script src="detail.js?v=55"></script>
+<script src="hydro.js?v=55"></script>
+<script src="terrain3d.js?v=57"></script>
+<script src="roam3d.js?v=57"></script>
+<script src="visual.js?v=55"></script>
+<script src="app.js?v=56"></script>
+<script src="chronicle.js?v=55"></script>
 </body>
 </html>

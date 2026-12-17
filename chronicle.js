@@ -9,7 +9,7 @@ const typeNames={person:"人物",event:"事件",place:"地点",work:"典籍"};
 const catalog=(typeof DYNASTY_CATALOG!=="undefined"?DYNASTY_CATALOG:[]).slice().sort((a,b)=>a.start-b.start||a.end-b.end);
 const entities=(typeof ENTITIES!=="undefined"?ENTITIES:[]).slice();
 const events=entities.filter(e=>e.type==="event"&&e.year!=null&&Number.isFinite(Number(e.year))).sort((a,b)=>Number(a.year)-Number(b.year));
-const mapCount=typeof TERRITORIES!=="undefined"?TERRITORIES.length:0;
+let mapCount=typeof TERRITORIES!=="undefined"?TERRITORIES.length:null;
 const relationCount=typeof RELATIONS!=="undefined"?RELATIONS.length:0;
 const minYear=catalog.length?Math.min(...catalog.map(d=>d.start)):-2070;
 const maxYear=catalog.length?Math.max(...catalog.map(d=>d.end)):2026;
@@ -48,7 +48,7 @@ function initChronology(){
  if(!catalog.length||!$("ch-event-list"))return;
  $("ch-metric-polities").textContent=catalog.length.toLocaleString("zh-CN");
  $("ch-metric-events").textContent=events.length.toLocaleString("zh-CN");
- $("ch-metric-maps").textContent=mapCount.toLocaleString("zh-CN");
+ $("ch-metric-maps").textContent=mapCount==null?"按需加载":mapCount.toLocaleString("zh-CN");
  $("ch-metric-years").textContent=(maxYear-minYear+1).toLocaleString("zh-CN");
  [...new Set(events.map(e=>e.category).filter(Boolean))].sort().forEach(c=>{const op=document.createElement("option");op.value=c;op.textContent=c;$("ch-event-category").appendChild(op);});
  const opts=catalog.map((d,i)=>'<option value="'+i+'">'+esc(d.name)+' · '+esc(d.kind)+' · '+esc(yearRange(d))+'</option>').join("");
@@ -187,6 +187,6 @@ function initArchive(){
  if(first)setActive(first.id,false);else renderInspector();
  renderResults();
 }
-function init(){initChronology();initArchive();}
+function init(){initChronology();initArchive();document.addEventListener("territories:ready",e=>{mapCount=Number(e.detail?.count)||0;const metric=$("ch-metric-maps");if(metric)metric.textContent=mapCount.toLocaleString("zh-CN");});}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();

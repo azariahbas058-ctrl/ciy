@@ -22,6 +22,14 @@ window.Roam3D = (function () {
   let hudEl = null, stripEl = null, labelsEl = null, labels = [];
   let fanFallback = false; // 无 stencil 时屏幕扇形加色兜底
   const ZOOM_HARD_MIN = 10, ZOOM_MAX = 220; // v40：fov0.22 覆盖等价（原 5/90，×2.1）
+  const TERRITORY_FADE_MS = 720; // V52：疆域切换给用户足够时间看清旧层与新层
+  function renderDpr() {
+    const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    const mem = Number(navigator.deviceMemory || 4);
+    const cores = Number(navigator.hardwareConcurrency || 4);
+    const cap = coarse ? 1.25 : (mem <= 2 || cores <= 2 ? 1 : (mem <= 4 ? 1.5 : 1.75));
+    return Math.min(cap, Math.max(1, Number(window.devicePixelRatio || 1)));
+  }
   /* v26 任务3兜底：补丁没生效（patch=off 或瓦片不足）时不允许进入 z6 面片可见的视距 */
   function zoomCap() {
     const m = (T && typeof T.zoomMin === "number") ? T.zoomMin : 5;
@@ -138,7 +146,15 @@ window.Roam3D = (function () {
     void main(){ vCol=aCol; vec4 cp=uVP*vec4(aPos,1.0); if(cp.w<=0.001){ gl_Position=vec4(3.0,3.0,3.0,1.0); gl_PointSize=0.0; return; } gl_Position=cp; gl_PointSize=uSize; }`; // v40 阶段0：背后标记剔除
   const PFS = `
     precision mediump float; varying vec3 vCol;
-    void main(){ vec2 d=gl_PointCoord-vec2(0.5); if(dot(d,d)>0.25) discard; gl_FragColor=vec4(vCol,1.0); }`;
+    void main(){
+      vec2 d = gl_PointCoord - vec2(0.5);
+      float r = length(d);
+      if (r > 0.5) discard;
+      float edge = 1.0 - smoothstep(0.34, 0.5, r);
+      float core = 1.0 - smoothstep(0.08, 0.28, r);
+      vec3 c = mix(vCol, vec3(1.0), core * 0.32);
+      gl_FragColor = vec4(c, edge * 0.96);
+    }`; // v57 画质：标记增加柔和光晕与高光核心
 
   function scrUniforms(color, alpha, noise, shade) {
     const gl = T.gl;
@@ -242,8 +258,11 @@ window.Roam3D = (function () {
         } else arr.push(a[0], a[1], b[0], b[1]);
       }
       if (!arr.length) return;
-      scrUniforms(poly.line, alpha, 0, false);
       bindScr(lineBuf || (lineBuf = gl.createBuffer()), arr);
+      // v57 画质：先压一层暗边，再叠细亮线，让疆域在浅色高原上保持清晰
+      scrUniforms(poly.dark, alpha * 0.42, 0, false);
+      gl.drawArrays(gl.LINES, 0, arr.length / 2);
+      scrUniforms(poly.line, alpha, 0, false);
       gl.drawArrays(gl.LINES, 0, arr.length / 2);
     });
   }
@@ -420,7 +439,7 @@ window.Roam3D = (function () {
     });
   }
 
-  function syncMarkers(events, persons) {
+  function syncMarkers(events, persons, places) {
     markers = [];
     const push = (e, col) => {
       const w = T.world(e.lng, e.lat);
@@ -428,6 +447,7 @@ window.Roam3D = (function () {
     };
     persons.forEach(p => push(p, [0.83, 0.64, 0.31]));
     events.forEach(e => push(e, [0.78, 0.37, 0.32]));
+    (places || []).forEach(p => push(p, [0.32, 0.72, 0.62]));
     const gl = T.gl;
     const data = new Float32Array(markers.length * 6);
     markers.forEach((m, i) => data.set([m.x, m.y, m.z, m.col[0], m.col[1], m.col[2]], i * 6));
@@ -440,7 +460,7 @@ window.Roam3D = (function () {
     const gl = T.gl;
     gl.useProgram(markerProg);
     gl.uniformMatrix4fv(gl.getUniformLocation(markerProg, "uVP"), false, T.viewProj);
-    gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 7 * Math.min(2, window.devicePixelRatio || 1));
+    gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 8 * Math.min(2, window.devicePixelRatio || 1)); // v57 画质：提高标记可读性
     gl.bindBuffer(gl.ARRAY_BUFFER, markerBuf);
     const aPos = gl.getAttribLocation(markerProg, "aPos"), aCol = gl.getAttribLocation(markerProg, "aCol");
     gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 24, 0);
@@ -463,7 +483,7 @@ window.Roam3D = (function () {
         if (k >= 1) fly = null;
       }
       // 脏检查：静止场景不重绘（省电/保帧率），交互与过渡期间逐帧渲染
-      const anim = fly || ghost || prev || (cur && now - cur.t0 < 380) || T.hiAnimating; // v33：hi 淡变期间连续帧
+      const anim = fly || ghost || prev || (cur && now - cur.t0 < TERRITORY_FADE_MS) || T.hiAnimating; // v33：hi 淡变期间连续帧
       if (anim || dirty) {
         dirty = false;
         T.render();
@@ -477,7 +497,7 @@ window.Roam3D = (function () {
           else drawOutline(ghost.g, 0.35 * (1 - k), 1, true);
         }
         if (prev) {
-          const k = Math.min(1, (now - prev.t0) / 380);
+          const k = Math.min(1, (now - prev.t0) / TERRITORY_FADE_MS);
           if (k >= 1) prev = null;
           else {
             drawFill(prev.g, fillAlpha(T.camera.dist) * (1 - k), 1 - 0.08 * k);
@@ -485,7 +505,7 @@ window.Roam3D = (function () {
           }
         }
         if (cur) {
-          const k = Math.min(1, (now - cur.t0) / 380);
+          const k = Math.min(1, (now - cur.t0) / TERRITORY_FADE_MS);
           const e = ease(k);
           drawFill(cur.g, fillAlpha(T.camera.dist) * e, 0.9 + 0.1 * e);
           drawOutline(cur.g, 0.8 * e, 0.9 + 0.1 * e, false);
@@ -507,15 +527,19 @@ window.Roam3D = (function () {
       console.error("[roam3d] frame error:", e);
       if (canvas) canvas.dataset.lastErr = String(e && e.message || e); // v21：黑屏定位观测点
     } finally {
-      if (active) raf = requestAnimationFrame(frame); // 异常/早退都保证下一帧能进来
+      if (active && !document.hidden && state.view === "roam" &&
+        (dirty || fly || ghost || prev || (cur && performance.now() - cur.t0 < TERRITORY_FADE_MS) || T.hiAnimating)) {
+        raf = requestAnimationFrame(frame);
+      } // V53：静止场景停止 RAF，仅在交互、过渡或高程淡入时继续
     }
   }
   /* v34 任务2：连续 3 帧 4 个采样点全部 ≈ 背景色 → 判定整屏失效，复位到当前朝代默认机位一次 */
-  let darkRun = 0, resetCool = 0;
+  let darkRun = 0, resetCool = 0, lumaAt = 0;
   function lumaWatch() {
     if (!T || !T.gl || !cur) return;
     const now = performance.now();
-    if (now - resetCool < 3000) return;
+    if (now - resetCool < 3000 || now - lumaAt < 500) return;
+    lumaAt = now;
     const gl = T.gl, px = new Uint8Array(4);
     const sz = T.size, pts = [[0.3, 0.55], [0.5, 0.62], [0.7, 0.55], [0.5, 0.78]];
     let allBg = true;
@@ -543,7 +567,7 @@ window.Roam3D = (function () {
   function startWatchdog() {
     if (watchdog) return;
     watchdog = setInterval(() => {
-      if (active && state.view === "roam" && !document.hidden && performance.now() - lastDraw > 600) kick();
+      if (active && state.view === "roam" && !document.hidden && (dirty || fly || ghost || prev || T.hiAnimating) && performance.now() - lastDraw > 600) kick();
     }, 300);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) kick(); });
   }
@@ -705,7 +729,7 @@ window.Roam3D = (function () {
       buildLabels();
       bind();
       const r = canvas.parentElement.getBoundingClientRect();
-      T.resize(r.width, r.height, Math.min(2, window.devicePixelRatio || 1));
+      T.resize(r.width, r.height, renderDpr());
       switchTo(dynastyOf(+document.getElementById("t-end").value).name, performance.now(), T.DEFAULT_VIEW); // v43：首屏中国中心默认
     } catch (e) {
       console.error("[roam3d] ensure failed, fallback to SVG:", e);
@@ -729,14 +753,14 @@ window.Roam3D = (function () {
   function resize() {
     if (!active) return;
     const r = canvas.parentElement.getBoundingClientRect();
-    T.resize(r.width, r.height, Math.min(2, window.devicePixelRatio || 1));
+    T.resize(r.width, r.height, renderDpr());
     rebuildQuad();
     kick();
   }
-  function sync(s, e, events, persons) {
+  function sync(s, e, events, persons, places) {
     if (!active) return;
-    lastSync = [s, e, events, persons];
-    syncMarkers(events, persons);
+    lastSync = [s, e, events, persons, places || []];
+    syncMarkers(events, persons, places || []);
     const era = dynastyOf(e), name = era.name;
     if (terrOf(name)) {
       if (!cur || cur.name !== name) switchTo(name, performance.now());

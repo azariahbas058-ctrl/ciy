@@ -692,3 +692,34 @@ body.projector .d-desc { font-size: 16px; }
 .chronicle-archive-more{padding:10px;text-align:center;color:#9c8b70;font-size:9px}
 @media(max-width:900px){.chronicle-archive-grid{grid-template-columns:1fr}.chronicle-archive-results{max-height:420px}}
 @media(max-width:620px){.chronicle-archive-heading{align-items:flex-start;flex-direction:column}.chronicle-archive-filters{grid-template-columns:1fr 1fr}.chronicle-archive-filters input{grid-column:1/-1}.chronicle-archive-filters select:last-child{grid-column:1/-1}.chronicle-archive-stats{gap:5px}.chronicle-archive-stats span{padding:6px 7px}}
+
+/* V51 · 时间轴窗口拖动、滚轮缩放与年份定位 */
+.year-jump{display:flex;align-items:center;gap:4px;min-width:0}
+.year-jump input{width:88px;min-width:0;height:32px;padding:4px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg2);color:var(--ink);font:inherit;font-size:11px}
+.year-jump input:focus{outline:1px solid var(--gold);border-color:var(--gold)}
+.year-jump input::placeholder{color:var(--ink-dim)}
+#time-window-drag{position:absolute;top:0;height:18px;width:24px;z-index:2;transform:translateX(-50%);border:0;border-radius:5px;background:transparent;cursor:grab;touch-action:none;box-sizing:border-box}
+#time-window-drag::before{content:"";position:absolute;left:50%;top:5px;width:var(--window-width);height:8px;transform:translateX(-50%);border:1px solid rgba(226,187,112,.8);border-radius:5px;background:rgba(212,162,78,.2);pointer-events:none}
+#time-window-drag::after{content:"";position:absolute;left:50%;top:6px;width:16px;height:6px;transform:translateX(-50%);border-radius:4px;background:rgba(232,202,150,.9);border:1px solid rgba(40,30,18,.6);pointer-events:none}
+#time-window-drag:hover::before{background:rgba(212,162,78,.34);border-color:var(--gold)}
+#time-window-drag.is-dragging{cursor:grabbing}
+#time-window-drag.is-dragging::before{background:rgba(212,162,78,.48);box-shadow:0 0 0 3px rgba(212,162,78,.12)}
+@media(max-width:760px){.year-jump input{width:72px}.roam-bar .hint{display:none}}
+@media(prefers-reduced-motion:reduce){#time-window-drag{transition:none}}
+
+/* v57 画质增强：地图边缘轻微压暗，集中视觉到地形与疆域 */
+#view-roam .map-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 48%, rgba(4,8,10,.28) 100%);
+}
+#view-roam .roam-hud {
+  box-shadow: 0 8px 24px rgba(0,0,0,.32);
+  backdrop-filter: blur(7px);
+}
+#view-roam .terrain-panel {
+  box-shadow: 0 12px 30px rgba(0,0,0,.42);
+}
