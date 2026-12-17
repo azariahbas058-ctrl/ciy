@@ -146,7 +146,15 @@ window.Roam3D = (function () {
     void main(){ vCol=aCol; vec4 cp=uVP*vec4(aPos,1.0); if(cp.w<=0.001){ gl_Position=vec4(3.0,3.0,3.0,1.0); gl_PointSize=0.0; return; } gl_Position=cp; gl_PointSize=uSize; }`; // v40 阶段0：背后标记剔除
   const PFS = `
     precision mediump float; varying vec3 vCol;
-    void main(){ vec2 d=gl_PointCoord-vec2(0.5); if(dot(d,d)>0.25) discard; gl_FragColor=vec4(vCol,1.0); }`;
+    void main(){
+      vec2 d = gl_PointCoord - vec2(0.5);
+      float r = length(d);
+      if (r > 0.5) discard;
+      float edge = 1.0 - smoothstep(0.34, 0.5, r);
+      float core = 1.0 - smoothstep(0.08, 0.28, r);
+      vec3 c = mix(vCol, vec3(1.0), core * 0.32);
+      gl_FragColor = vec4(c, edge * 0.96);
+    }`; // v57 画质：标记增加柔和光晕与高光核心
 
   function scrUniforms(color, alpha, noise, shade) {
     const gl = T.gl;
@@ -250,8 +258,11 @@ window.Roam3D = (function () {
         } else arr.push(a[0], a[1], b[0], b[1]);
       }
       if (!arr.length) return;
-      scrUniforms(poly.line, alpha, 0, false);
       bindScr(lineBuf || (lineBuf = gl.createBuffer()), arr);
+      // v57 画质：先压一层暗边，再叠细亮线，让疆域在浅色高原上保持清晰
+      scrUniforms(poly.dark, alpha * 0.42, 0, false);
+      gl.drawArrays(gl.LINES, 0, arr.length / 2);
+      scrUniforms(poly.line, alpha, 0, false);
       gl.drawArrays(gl.LINES, 0, arr.length / 2);
     });
   }
@@ -449,7 +460,7 @@ window.Roam3D = (function () {
     const gl = T.gl;
     gl.useProgram(markerProg);
     gl.uniformMatrix4fv(gl.getUniformLocation(markerProg, "uVP"), false, T.viewProj);
-    gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 7 * Math.min(2, window.devicePixelRatio || 1));
+    gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 8 * Math.min(2, window.devicePixelRatio || 1)); // v57 画质：提高标记可读性
     gl.bindBuffer(gl.ARRAY_BUFFER, markerBuf);
     const aPos = gl.getAttribLocation(markerProg, "aPos"), aCol = gl.getAttribLocation(markerProg, "aCol");
     gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 24, 0);
