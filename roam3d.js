@@ -739,6 +739,7 @@ window.Roam3D = (function () {
       return;
     }
     inited = true; active = true;
+    T.onTileProgress = kick; // v58：瓦片完成/补丁生成时唤醒一次渲染，静止地图仍可继续加载细节
     // 地形资产异步就绪后：收起 SVG 回退、重建标记高度/包围盒并拉起渲染
     T.onReady = () => {
       const svg = document.getElementById("map-svg"); if (svg) svg.style.display = "none";
