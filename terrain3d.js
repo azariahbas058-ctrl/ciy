@@ -85,7 +85,7 @@ window.Terrain3D = (function () {
     };
     const loadDetail = () => {
       if (typeof window.DETAIL3D === "undefined") { buildSurfTex(); finish(); return; }
-      const dn = (MOBILE || SOFTWARE) ? 512 : window.DETAIL3D.n;
+      const dn = (MOBILE || SOFTWARE || Number(navigator.deviceMemory || 4) <= 4) ? 512 : window.DETAIL3D.n;
       pngToBytes(window.DETAIL3D.png, dn, dn, out => {
         if (out) { detailBytes = out; detailN = dn; }
         buildSurfTex();
@@ -720,13 +720,14 @@ window.Terrain3D = (function () {
      缺瓦比例超阈值才判定补丁不可用（此时 roam3d 由 T.zoomMin 把缩放下限兜到 12）。 */
   const T_STEP = { 6: 0.14, 7: 0.07, 8: 0.035, 9: 0.0175, 10: 0.00875, 11: 0.004375 }, T_SPAN = { 6: 35.84, 7: 17.92, 8: 8.96, 9: 4.48, 10: 2.24, 11: 1.12 };
   const MAXV = 700000;      // 补丁顶点上限：超限缩「区域」，绝不放大 step（不拿清晰度换帧率）
-  const MAX_TILES = 48;     // LRU：本级 + 下一级预取同时驻留
+  const MAX_TILES = 48;     // 高端设备上限；低内存设备在 cacheLimit() 中降为 24
   const MISS_RATIO = 0.35;  // 缺瓦比例上限：超过即判补丁不可用，避免把 z6 装成 z9
   const RETRY = [500, 1500, 4000];
   const tileCache = new Map(), tileMiss = new Set(), tileInflight = new Map();
   let tileQueue = [], tileActive = 0, tileLoaded = 0, lodBusyKey = null;
   let patch = null, patchPrev = null, lodLevel = 6, lodLog = -1, patchFine = 0;
   const tileKey = (z, x, y) => z + "/" + x + "/" + y;
+  const cacheLimit = () => (MOBILE || SOFTWARE || Number(navigator.deviceMemory || 4) <= 2) ? 24 : MAX_TILES;
   /* v29：各级覆盖清单（tiles/{z}/index.json，与目录同步；扩区域后重新生成）。
      覆盖外不发请求 → 零 404，采样降父级；z6–z9 清单初始化预载（合计约 1.2KB），z10 懒加载。 */
   const covers = {}, coverP = {};
@@ -738,7 +739,7 @@ window.Terrain3D = (function () {
     return coverP[z];
   }
   const hasTile = (z, x, y) => !!covers[z] && covers[z].has(x + "/" + y);
-  function trimCache() { while (tileCache.size > MAX_TILES) tileCache.delete(tileCache.keys().next().value); }
+  function trimCache() { while (tileCache.size > cacheLimit()) tileCache.delete(tileCache.keys().next().value); }
   /* 单次请求：2s 超时；错误带 code 以区分 404（重试无意义）与超时（值得退避） */
   function fetchOnce(z, x, y) {
     return new Promise((res, rej) => {
@@ -1197,8 +1198,8 @@ window.Terrain3D = (function () {
   }
   function init(cv) {
     canvas = cv;
-    gl = canvas.getContext("webgl", { antialias: true, alpha: false, stencil: true })
-      || canvas.getContext("experimental-webgl", { stencil: true });
+    gl = canvas.getContext("webgl", { antialias: false, alpha: false, stencil: true, preserveDrawingBuffer: false, powerPreference: "high-performance" })
+      || canvas.getContext("experimental-webgl", { antialias: false, alpha: false, stencil: true, preserveDrawingBuffer: false });
     if (!gl) return false;
     try {
       hasDeriv = !!gl.getExtension("OES_standard_derivatives");
@@ -1256,6 +1257,8 @@ window.Terrain3D = (function () {
     if (!canvas) return;
     const on = !!patch && !patch.fadeOut;
     canvas.dataset.lod = String(lodLevel);
+    canvas.dataset.dpr = String(DPR);
+    canvas.dataset.tileCache = tileCache.size + "/" + cacheLimit();
     canvas.dataset.patch = on ? "on" : "off";
     canvas.dataset.tiles = String(tileLoaded);
     canvas.dataset.ready = ready ? "1" : "0"; // v30：首帧竞态观测（0=DEM 仍在异步解码）
