@@ -226,6 +226,14 @@ $("fullscreen-btn").addEventListener("click", () => {
   openBtn.addEventListener("click", () => setList(true));
   setList(window.innerWidth >= 1100); // <1100px 默认收起
   $("roam-fullscreen").addEventListener("click", () => $("fullscreen-btn").click());
+  // V55 手机端：地形面板默认折叠，开关展开
+  const tpToggle = $("tp-toggle");
+  if (tpToggle) tpToggle.addEventListener("click", () => {
+    const tp = $("terrain-panel"); if (!tp) return;
+    const open = tp.classList.toggle("open");
+    tpToggle.setAttribute("aria-expanded", String(open));
+    tpToggle.textContent = open ? "图层 ▴" : "图层 ▾";
+  });
   const immBtn = $("immersive-btn");
   function setImmersive(on) {
     document.body.classList.toggle("immersive", on);
@@ -1635,7 +1643,7 @@ function renderRoam(force) {
   if (window.Roam3D && Roam3D.active) {
     Roam3D.sync(s, e, events, persons, places);
   } else {
-    updateTerritory(e, true);
+    updateTerritory((s + e) / 2, true); // V51-4：焦点年=窗口中点，避免 SVG 回退下 HUD/疆域与窗口错位
     // 复用 SVG 节点：只增建/显隐，不重建（地点常显，不参与显隐）
     wanted.forEach(id => {
       let m = markerEls.get(id);
@@ -1661,13 +1669,38 @@ function renderRoam(force) {
         <div class="ri-desc">${esc(x.desc)}</div>
       </div>`).join("") : '<div class="roam-none">此时间窗口内暂无收录内容，试试拖动时间轴或跳转朝代。</div>';
     $("roam-events").querySelectorAll(".roam-item").forEach(el => {
-      el.addEventListener("click", () => { select(el.dataset.id, { source: "roam", depth: 1 }); openDetail(el.dataset.id); });
-      el.addEventListener("keydown", ev => { if (ev.key === "Enter") { select(el.dataset.id, { source: "roam", depth: 1 }); openDetail(el.dataset.id); } });
+      const go = () => { select(el.dataset.id, { source: "roam", depth: 1 }); if (window.Roam3D && Roam3D.focusEntity) Roam3D.focusEntity(el.dataset.id); openDetail(el.dataset.id); };
+      el.addEventListener("click", go);
+      el.addEventListener("keydown", ev => { if (ev.key === "Enter") go(); });
     });
   }
+  updateLinkCard(s, e, events, persons);
   updateHash();
 }
 
+function dynastyOfApp(year) {
+  const hit = (typeof DYNASTIES !== "undefined" ? DYNASTIES : []).filter(d => year >= d.start && year <= d.end).sort((a, b) => b.start - a.start)[0];
+  if (hit) return hit;
+  if (year >= 908 && year <= 959) return { name: "五代十国", start: 907, end: 960 };
+  if (year >= 1912) return { name: "近现代（无疆域图层）", start: 1912, end: 2026 };
+  if (year < -1046) return { name: "夏商（无疆域图层）", start: -2070, end: -1047 };
+  return { name: "过渡期（无独立疆域图层）", start: year, end: year };
+}
+function updateLinkCard(s, e, events, persons) {
+  const card = $("link-card"); if (!card) return;
+  const mid = Math.round((s + e) / 2);
+  const d = dynastyOfApp(mid);
+  const cap = d.capital ? d.capital : "（无经核验都城坐标）";
+  $("lc-year").textContent = fmtYear(mid);
+  $("lc-dyn").textContent = d.name;
+  $("lc-cap").textContent = cap;
+  $("lc-ev").textContent = events.length;
+  $("lc-per").textContent = persons.length;
+  const jb = $("lc-jump");
+  if (jb) jb.onclick = () => { stopPlay(); setWindow(d.start, d.end, true); };
+}
+// V54 初始化修复：供 roam3d 在置 active / onReady 时回调，按当前窗口重建标记与都城标签
+window.__roamRender = () => renderRoam(true);
 function setWindow(s, e, force) {
   s = clamp(Math.round(s), T_MIN, T_MAX - 20);
   e = clamp(Math.round(e), s + 20, T_MAX);
@@ -1741,9 +1774,11 @@ function timelineYearAt(clientX) {
 function syncWindowDrag() {
   if (!timeWindowDrag) return;
   const s = +tStart.value, e = +tEnd.value;
-  timeWindowDrag.style.left = ((pct(s) + pct(e)) / 2) + "%";
-  timeWindowDrag.style.width = "24px";
-  timeWindowDrag.style.setProperty("--window-width", Math.max(0, pct(e) - pct(s)) + "%");
+  const left = pct(s), w = Math.max(0, pct(e) - pct(s));
+  timeWindowDrag.style.left = left + "%";
+  timeWindowDrag.style.width = w + "%";           // V51-1：拖拽热区=整条高亮窗口，不再只是 24px 把手
+  timeWindowDrag.style.transform = "none";
+  timeWindowDrag.style.setProperty("--window-width", "100%");
   timeWindowDrag.setAttribute("aria-valuenow", String(Math.round((s + e) / 2)));
   timeWindowDrag.setAttribute("aria-valuetext", fmtYear(s) + " 至 " + fmtYear(e));
 }
@@ -1805,19 +1840,33 @@ $("time-window-drag").parentElement.addEventListener("wheel", e => {
   const start = anchor - ratio * width;
   setWindow(start, start + width, true);
 }, { passive: false });
+function parseYear(raw) {
+  const s = String(raw == null ? "" : raw).trim().replace(/[０-９]/g, c => String(c.charCodeAt(0) - 0xFF10)).replace(/[，,、\s]/g, "").replace(/年$/, "");
+  if (!s) return null;
+  if (s === "元" || s === "公元元" || s === "公元") return 0; // “元年 / 公元元年 / 公元” 归 0（已剥离尾部“年”）
+  let m;
+  // 公元前/前/BC/BCE + 数字
+  if ((m = s.match(/^(?:公元前|前|bc|bce)[.\-]*(\d+)$/i))) return -Number(m[1]);
+  // 公元后/公元/后/ad/ce + 数字
+  if ((m = s.match(/^(?:公元后|公元|西元|后|ad|ce)[.\-]*(\d+)$/i))) return Number(m[1]);
+  // 纯数字（含前导负号），负数视为公元前
+  if ((m = s.match(/^[+\-]?\d+$/))) return Number(m[0]);
+  // 结尾式 "600前" / "600bc"
+  if ((m = s.match(/^(\d+)(?:前|bc|bce)$/i))) return -Number(m[1]);
+  return null;
+}
 function jumpToYear(raw) {
   const input = $("year-jump-input");
-  const year = Number(raw);
-  if (!Number.isFinite(year) || String(raw).trim() === "") {
-    input.setCustomValidity("请输入有效年份；公元前请使用负数。");
+  const year = parseYear(raw);
+  if (year === null || !Number.isFinite(year)) {
+    input.setCustomValidity("请输入有效年份，如：-600 / 公元前600年 / 前600年 / 600年");
     input.reportValidity(); return;
   }
   input.setCustomValidity("");
   const y = clamp(Math.round(year), T_MIN, T_MAX);
   const width = Math.min(T_MAX - T_MIN, Math.max(20, +tEnd.value - +tStart.value));
   setWindow(y - width / 2, y + width / 2, true);
-  input.value = String(y);
-  input.blur();
+  input.value = fmtYear(y); // V51-3：定位后回显可读年份（如“公元前600年”），保持中点与焦点一致
 }
 $("year-jump-btn").addEventListener("click", () => jumpToYear($("year-jump-input").value));
 $("year-jump-input").addEventListener("keydown", e => {
@@ -1997,7 +2046,7 @@ function buildEventRow() {
   const clusters = [];
   evs.forEach(e => {
     const c = clusters[clusters.length - 1];
-    if (c && e.year - c.year <= 8) c.items.push(e);
+    if (c && e.year - c.year <= 14) c.items.push(e);
     else clusters.push({ year: e.year, items: [e] });
   });
   clusters.forEach(c => {
@@ -2595,8 +2644,8 @@ resizeGraph();
 fitView();
 drawGraph();
 if (state.view === "graph" && state.focusId) centerOn(state.focusId);
-const SITE_VERSION = "V55";
-const SITE_UPDATED = "2026-12-16";
+const SITE_VERSION = "V55 综合版";
+const SITE_UPDATED = "2026-12-18";
 // 计数随数据变化，勿硬编码。
 $("foot-text").textContent =
   `历史知识图谱：${ENTITIES.length} 个实体 · ${RELATIONS.length} 条关系 · 全朝代目录 ${DYNASTY_CATALOG.length} 项（含并存政权）· 历史编年、同期对照与史料档案。疆域轮廓为时代级示意，争议年代与边界需结合史料核验。 · ${SITE_VERSION} · ${SITE_UPDATED}`;

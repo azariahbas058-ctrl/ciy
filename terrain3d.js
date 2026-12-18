@@ -14,7 +14,7 @@ window.Terrain3D = (function () {
   /* v41 §4：统一调色三件套（逐像素、不动色带常量）。§4.1/§11 要求对参考图达标：
      纯全局 dim/desat 理论下界 maxdiff≈28（高原需 G/B 增亮、海需整体压暗——方向冲突），
      故扩展为 每通道增益 + 高海拔平地 lift（高原）+ 陡坡压暗（山地），仍为统一管线。 */
-  const GRADE = { g0: [0.723, 0.792, 0.763], lift: [1.248, 1.30, 1.28], dark: [0.62, 0.68, 0.72] }; // 实测解：海Δ0 高原Δ≤5 山地≤10（横断三窗中位口径）
+  const GRADE = { g0: [0.723, 0.792, 0.763], lift: [1.248, 1.30, 1.28], dark: [0.79, 0.80, 0.81] }; // V53：二次压暗微升到 0.79–0.81，配合抬亮降 std
   const SEA_RAW = [0.37, 0.70, 0.68];
   function seaAdj() { return SEA_RAW.map((v, i) => v * GRADE.g0[i]); } // 海面：仅增益（eH=0/slope=0）
   let SEA_ADJ = seaAdj();
@@ -249,7 +249,7 @@ window.Terrain3D = (function () {
           // v40 阶段2 §6.3：总幅再 ×0.8；极陡坡（斜率>60°量级）衰减细节防砂纸噪声
           float preSlope = clamp(length(n.xz) * 2.2, 0.0, 1.0);
           amt *= 0.8 * mix(1.0, 0.35, smoothstep(0.75, 1.0, preSlope));
-          n = normalize(n + vec3(-gx, 0.0, -gy) * amt * 2.0);
+          n = normalize(n + vec3(-gx, 0.0, -gy) * amt * 1.0); // V53：细节法线增益再降到 1.0，进一步抑竖向噪点、保留高程结构
         }
         // v33 任务2：china-hi 高精度底图（dist<40 淡入）——法线与色带高程改用 740m 网格
         if (uHiMix > 0.004) {
@@ -277,8 +277,8 @@ window.Terrain3D = (function () {
         base = mix(base, vec3(0.88, 0.82, 0.68), smoothstep(600.0, 2800.0, eH));  // 高原米色
         base = mix(base, vec3(0.80, 0.70, 0.54), smoothstep(2800.0, 4600.0, eH));
         // 山地按坡度上铜锈
-        float m = smoothstep(0.10, 0.50, slope);
-        vec3 rust = mix(vec3(0.72, 0.40, 0.20), vec3(0.38, 0.14, 0.08), smoothstep(0.40, 0.85, slope));
+        float m = smoothstep(0.18, 0.58, slope); // V53：折中：缓坡基本不上锈，陡坡适度
+        vec3 rust = mix(vec3(0.70, 0.42, 0.22), vec3(0.48, 0.28, 0.16), smoothstep(0.42, 0.88, slope)); // V53：折中棕，避免黑褐斑块也避免发白
         base = mix(base, rust, m);
         // 雪线：只在很高且较平的地方留白
         float snow = smoothstep(5300.0, 6200.0, eH) * (1.0 - 0.6 * slope);
@@ -286,20 +286,20 @@ window.Terrain3D = (function () {
         // 强西北光：暗部压深、亮部允许过 1
         vec3 L = normalize(vec3(-0.60, 0.66, 0.42));
         float d = max(dot(n, L), 0.0);
-        float shade = 0.30 + 1.25 * pow(d, 1.45);
+        float shade = 0.52 + 1.16 * pow(d, 1.26); // V53：再微调到目标带 mean≈130，抬阴影地板、压缩暗端降 std
         c = base * shade;
         // v57 画质：高地边缘保留一点环境光，平缓高原增加柔和冷光，避免大面积色带发平
         vec3 viewDir = normalize(uEye - vW);
         float facing = clamp(dot(n, viewDir), 0.0, 1.0);
         float rim = pow(1.0 - facing, 2.0);
-        float ambient = 0.94 + 0.06 * rim;
+        float ambient = 1.00 + 0.03 * rim; // V53：环境光折中偏亮
         float plateauGlow = smoothstep(3600.0, 6200.0, eH) * (1.0 - slope) * 0.08;
         c *= ambient + plateauGlow;
         ${contour}
       }
       // v41 §4：统一调色（逐像素、不动色带常量）：①每通道增益 ②高海拔平地 lift（高原）③陡坡压暗（山地）
       c *= uG0;
-      float steepG = smoothstep(0.10, 0.50, sHG); // 与 §6.1 锈色混入同曲线：凡呈锈色处即压暗（0.22 起步时大量锈色像素漏网→山地反亮）
+      float steepG = smoothstep(0.28, 0.72, sHG); // V53：压暗起点从 0.10 延后到 0.28，中缓坡不再二次压暗
       float flatH = smoothstep(1000.0, 2600.0, eHG) * (1.0 - steepG);
       c = mix(c, c * uLift, flatH);
       c *= mix(vec3(1.0), uDark, steepG);
@@ -732,6 +732,8 @@ window.Terrain3D = (function () {
   const RETRY = [500, 1500, 4000];
   const tileCache = new Map(), tileMiss = new Set(), tileInflight = new Map();
   let tileQueue = [], tileActive = 0, tileLoaded = 0, lodBusyKey = null;
+  let onTileProgress = null;
+  function notifyTileProgress() { if (onTileProgress) onTileProgress(); } // v58：后台瓦片完成后唤醒一次按需渲染
   let patch = null, patchPrev = null, lodLevel = 6, lodLog = -1, patchFine = 0;
   const tileKey = (z, x, y) => z + "/" + x + "/" + y;
   const cacheLimit = () => (MOBILE || SOFTWARE || Number(navigator.deviceMemory || 4) <= 2) ? 24 : MAX_TILES;
@@ -741,26 +743,27 @@ window.Terrain3D = (function () {
   function coverReady(z) {
     if (!coverP[z]) coverP[z] = fetch("tiles/" + z + "/index.json")
       .then(r => (r.ok ? r.json() : []))
-      .then(a => { covers[z] = new Set(a); })
-      .catch(() => { covers[z] = new Set(); });
+      .then(a => { covers[z] = new Set(a); notifyTileProgress(); })
+      .catch(() => { covers[z] = new Set(); notifyTileProgress(); });
     return coverP[z];
   }
   const hasTile = (z, x, y) => !!covers[z] && covers[z].has(x + "/" + y);
   function trimCache() { while (tileCache.size > cacheLimit()) tileCache.delete(tileCache.keys().next().value); }
-  /* 单次请求：2s 超时；错误带 code 以区分 404（重试无意义）与超时（值得退避） */
+  /* V53：单次请求超时 2s→9s，且超时不再 img.src=""（不主动取消，避免 GitHub Pages 大量 ERR_ABORTED）；done 标记忽略迟到回调 */
   function fetchOnce(z, x, y) {
     return new Promise((res, rej) => {
       const img = new Image();
-      const to = setTimeout(() => { img.src = ""; rej({ code: "timeout" }); }, 2000);
+      let done = false;
+      const to = setTimeout(() => { if (done) return; done = true; rej({ code: "timeout" }); }, 9000);
       img.onload = () => {
-        clearTimeout(to);
+        if (done) return; done = true; clearTimeout(to);
         const cv = document.createElement("canvas");
         cv.width = 256; cv.height = 256;
         const cx = cv.getContext("2d");
         cx.drawImage(img, 0, 0);
         res({ bytes: cx.getImageData(0, 0, 256, 256).data });
       };
-      img.onerror = () => { clearTimeout(to); rej({ code: "404" }); };
+      img.onerror = () => { if (done) return; done = true; clearTimeout(to); rej({ code: "404" }); };
       img.src = "tiles/" + z + "/" + x + "/" + y + ".png";
     });
   }
@@ -787,7 +790,10 @@ window.Terrain3D = (function () {
       return v;
     });
     tileInflight.set(key, p);
-    p.then(() => tileInflight.delete(key), () => tileInflight.delete(key));
+    p.then(
+      () => { tileInflight.delete(key); notifyTileProgress(); },
+      () => { tileInflight.delete(key); notifyTileProgress(); }
+    );
     return p;
   }
   function pump() {
@@ -1039,6 +1045,7 @@ window.Terrain3D = (function () {
     else if (patch) delPatch(patch);
     patch = { buf, ib, tex, n: idx.length, u32, gw, gh, region, t0: now, fadeOut: 0, z, relief: prange,
               key: key || (z + ":" + need.map(t => t.join(",")).join(";")) };
+    notifyTileProgress(); // v58：补丁生成后再唤醒一次，继续评估更高 LOD
   }
   function delPatch(p) { gl.deleteBuffer(p.buf); gl.deleteBuffer(p.ib); gl.deleteTexture(p.tex); }
   function drawOne(p, alpha, masked) {
@@ -1055,7 +1062,7 @@ window.Terrain3D = (function () {
     const pDetOff = window.__LAYER && window.__LAYER.pDetail === 0;
     // v35 修复：R 为自适应满量程（1 单位 r = relief/255 米），uNK 按 5.69×relief/texel 标定，
     // 与基准 art 等斜率；旧公式 NK_REF×(4/TEXEL_M)/NK_BASE_PHYS 在 R 饱和时失效（祁连针状根因）
-    gl.uniform1f(u("uNK"), pNormOff ? 0 : Math.min(6.5, window.T_DEBUG_NK || (5.69 * (p.relief || 1020) / TEXEL_M))); // v40 阶段0：上限 6.5（V35 验收档），防高 relief 补丁坡率增益过度锯齿化被误读为针林
+    gl.uniform1f(u("uNK"), pNormOff ? 0 : Math.min(5.2, window.T_DEBUG_NK || (5.69 * (p.relief || 1020) / TEXEL_M))); // V53：上限 6.5→5.2，压竖条纹/针林与过强坡率对比
     gl.uniform1f(u("uDetailAmt"), pDetOff ? 0 : (p.z >= 10 ? 0.35 : p.z >= 9 ? 0.25 : 0.7)); // v29：z9 着色细节再收敛防梳齿条纹
     gl.uniform1f(u("uNearOn"), (window.__LAYER && window.__LAYER.pNear === 0) ? 0 : (MOBILE ? 0 : 1)); // v35 patch 第三档隔离
     gl.uniform1f(u("uAlpha"), alpha);
@@ -1437,6 +1444,7 @@ window.Terrain3D = (function () {
     get tileCount() { return tileLoaded; },
     get patchFineRatio() { return patchFine; },
     set onReady(fn) { onReady = fn; },
+    set onTileProgress(fn) { onTileProgress = fn; },
     program, matMul, matInvert, HSCALE, RIVERS, RIVER_NAMES, LAKES,
     get shadeTex() { return shadeTex; },
     get hiAnimating() { return hiFading; }, // v33：hi 淡入淡出期间需要连续帧

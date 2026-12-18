@@ -16,13 +16,18 @@ window.Roam3D = (function () {
   let active = false, inited = false, canvas = null;
   let cur = null, prev = null, ghost = null;
   let markers = [], markerBuf = null, markerProg = null;
+  let capMarkers = [], capBuf = null; // V54：都城标记单独缓冲，绘制更大更亮
   let scrProg = null, fanBuf = null, quadBuf = null, lineBuf = null;
   let fly = null, raf = null, dirty = true;
   let lastDraw = 0, frames = 0, watchdog = null, lastSync = null;
   let hudEl = null, stripEl = null, labelsEl = null, labels = [];
   let fanFallback = false; // 无 stencil 时屏幕扇形加色兜底
   const ZOOM_HARD_MIN = 10, ZOOM_MAX = 220; // v40：fov0.22 覆盖等价（原 5/90，×2.1）
-  const TERRITORY_FADE_MS = 720; // V52：疆域切换给用户足够时间看清旧层与新层
+  const TERRITORY_FADE_MS = 820; // V52：淡入淡出 720→820，旧层淡出与新层淡入交叠更明显，仍∈600–900ms
+  // V51/V52 综合：尊重系统"减少动态效果"——开启时取消飞行/淡入淡出，直接落位
+  const REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  // 统一焦点年 = 时间窗中点：HUD、疆域、标记、列表共用同一个朝代判定
+  function focusYear(s, e) { return (s + e) / 2; }
   function renderDpr() {
     const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
     const mem = Number(navigator.deviceMemory || 4);
@@ -53,8 +58,11 @@ window.Roam3D = (function () {
   function dynastyOf(year) {
     const hit = DYNASTIES.filter(d => year >= d.start && year <= d.end).sort((a, b) => b.start - a.start)[0];
     if (hit) return hit;
-    if (year < -1046) return { name: "夏商早期", start: -2070, end: -1047 };
-    return { name: "近现代", start: 1912, end: 2026 };
+    // V55：对无独立疆域图层的时间空档给中性标签，不得误标为某朝代
+    if (year >= 908 && year <= 959) return { name: "五代十国", start: 907, end: 960, noTerritory: true };
+    if (year >= 1912) return { name: "近现代（无疆域图层）", start: 1912, end: 2026, noTerritory: true };
+    if (year < -1046) return { name: "夏商（无疆域图层）", start: -2070, end: -1047, noTerritory: true };
+    return { name: "过渡期（无独立疆域图层）", start: year, end: year, noTerritory: true };
   }
   function terrOf(name) {
     const exact = TERRITORIES.find(t => t.name === name);
@@ -297,11 +305,17 @@ window.Roam3D = (function () {
     const t = terrOf(name);
     if (!t) return;
     const g = buildGeo(t);
-    if (cur) {
-      ghost = { g: cur.g, t0: now };
-      prev = { g: cur.g, t0: now };
+    if (REDUCED) {
+      // 减少动效：不做残影/淡入淡出，新层立即满显
+      prev = null; ghost = null;
+      cur = { g, t0: now - TERRITORY_FADE_MS, name };
+    } else {
+      if (cur) {
+        ghost = { g: cur.g, t0: now };
+        prev = { g: cur.g, t0: now };
+      }
+      cur = { g, t0: now, name };
     }
-    cur = { g, t0: now, name };
     const bb = g.bbox;
     // v40 阶段3：fov 0.40→0.22 视窗减半 → dist 覆盖等价 ×2.1 上调，含中国完整入画+留白
     const halfF = Math.tan((T.FOV || 0.22) / 2);
@@ -314,11 +328,20 @@ window.Roam3D = (function () {
       const widthCap = bb.spanX / (0.85 * halfF * asp); // 窄 fov 下占宽系数
       flyTo = { target: [bb.cx, 3.0, bb.cz], dist: Math.max(42, Math.min(baseDist, widthCap)), yaw: 0 }; // v41 §3.2：切换归正北
     }
-    fly = {
-      t0: now,
-      from: { target: T.camera.target.slice(), dist: T.camera.dist, yaw: T.camera.yaw },
-      to: flyTo
-    };
+    if (REDUCED) {
+      // 减少动效：不做镜头飞行，直接落位（取消上一次动画）
+      fly = null;
+      T.camera.target = flyTo.target.slice();
+      T.camera.dist = flyTo.dist;
+      T.camera.yaw = flyTo.yaw || T.camera.yaw;
+      if (flyTo.pitch != null) T.camera.pitch = flyTo.pitch;
+    } else {
+      fly = {
+        t0: now,
+        from: { target: T.camera.target.slice(), dist: T.camera.dist, yaw: T.camera.yaw },
+        to: flyTo
+      };
+    }
     const d = DYNASTIES.find(x => x.name === name) || (typeof DYNASTY_CATALOG !== "undefined" ? DYNASTY_CATALOG.find(x => x.name === name) : null) || { start: t.start, end: t.end };
     const prevDyn = prev ? DYNASTIES.find(x => x.name === prev.g.t.name) : null;
     let delta = "";
@@ -374,6 +397,39 @@ window.Roam3D = (function () {
     };
     if (search) search.addEventListener("input", render);
     render();
+  }
+
+  /* ── V54：都城标记（复用现有 CITIES/地名的已录坐标；匹配不到即不绘制，绝不编造）── */
+  const CITY_COORD = { "长安": [108.9, 34.3], "咸阳": [108.7, 34.4], "大兴": [108.9, 34.3], "镐京": [108.7, 34.25],
+    "洛阳": [112.4, 34.6], "洛邑": [112.4, 34.6], "东京开封": [114.3, 34.8], "开封": [114.3, 34.8], "临安": [120.2, 30.3],
+    "建康": [118.8, 32.0], "建业": [118.8, 32.0], "金陵": [118.8, 32.0], "大都": [116.4, 39.9], "北京": [116.4, 39.9],
+    "南京": [118.8, 32.0], "成都": [104.1, 30.7], "平城": [113.3, 40.1], "番禺": [113.3, 23.1] };
+  // 取朝代 capital 文本里的第一个可定位都城（按 / ／ → （）切分），仅匹配已录坐标
+  function capitalOf(dyn) {
+    if (!dyn || !dyn.capital) return null;
+    const toks = String(dyn.capital).split(/[／/、（）()→\s]+/).filter(Boolean);
+    for (const t of toks) { if (CITY_COORD[t]) return { name: t, lng: CITY_COORD[t][0], lat: CITY_COORD[t][1] }; }
+    for (const t of toks) { for (const k in CITY_COORD) { if (t.includes(k)) return { name: k, lng: CITY_COORD[k][0], lat: CITY_COORD[k][1] }; } }
+    return null;
+  }
+  // V54：右侧人物/事件点击后的镜头聚焦目标与高亮环
+  let focus3d = null;
+  function focusEntity(id) {
+    const e = (typeof BY_ID !== "undefined" && BY_ID[id]) || (typeof ENTITIES !== "undefined" ? ENTITIES.find(x => x.id === id) : null);
+    if (!active || !e || e.lat == null || e.lng == null) return;
+    const w = T.world(e.lng, e.lat, 0);
+    const flyTo = { target: [w[0], Math.max(w[1] + 0.8, 1.0), w[2]], dist: Math.max(zoomCap(), 34), yaw: 0 };
+    if (REDUCED) { fly = null; T.camera.target = flyTo.target.slice(); T.camera.dist = flyTo.dist; T.camera.yaw = 0; }
+    else fly = { t0: performance.now(), duration: 820, from: { target: T.camera.target.slice(), dist: T.camera.dist, yaw: T.camera.yaw }, to: flyTo };
+    focus3d = { id, lng: e.lng, lat: e.lat, name: e.name };
+    ensureFocusRing();
+    kick();
+  }
+  function ensureFocusRing() {
+    let r = document.getElementById("focus-ring");
+    if (!r) { r = document.createElement("div"); r.id = "focus-ring"; r.className = "focus-ring hidden"; r.setAttribute("aria-hidden", "true"); if (canvas && canvas.parentElement) canvas.parentElement.appendChild(r); }
+    r.classList.remove("hidden");
+    clearTimeout(ensureFocusRing._t); ensureFocusRing._t = setTimeout(() => { r.classList.add("hidden"); focus3d = null; }, 6000);
   }
 
   /* ── DOM 标注：12 山 / 9 河 / 12 城 ── */
@@ -437,9 +493,30 @@ window.Roam3D = (function () {
       L.el.style.display = "block";
       L.el.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-50%)`;
     });
+    // V54：都城名标签（当前朝代都城，跟随镜头）
+    let cl = labelsEl.__capEl;
+    if (capMarkers.length) {
+      if (!cl) { cl = labelsEl.__capEl = document.createElement("span"); cl.className = "lb-cap";
+        cl.addEventListener("click", ev => { ev.stopPropagation(); if (capMarkers[0]) showCapTip(capMarkers[0].name); });
+        labelsEl.appendChild(cl); }
+      const cm = capMarkers[0]; const p = T.project(cm.x, cm.y, cm.z);
+      if (p && p[0] > 10 && p[0] < W - 10 && p[1] > 10 && p[1] < H - 10) {
+        cl.style.display = "block"; cl.textContent = "● " + cm.name;
+        cl.style.transform = `translate(${p[0].toFixed(1)}px,${(p[1] - 14).toFixed(1)}px) translate(-50%,-50%)`;
+      } else cl.style.display = "none";
+    } else if (cl) cl.style.display = "none";
+    // V54：点击右侧实体后的聚焦高亮环，跟随镜头投影
+    const ring = document.getElementById("focus-ring");
+    if (ring && focus3d) {
+      const w = T.world(focus3d.lng, focus3d.lat); const p = T.project(w[0], w[1] + 0.35, w[2]);
+      if (p && p[0] >= 0 && p[0] <= W && p[1] >= 0 && p[1] <= H) {
+        ring.style.display = "block"; ring.style.left = p[0].toFixed(1) + "px"; ring.style.top = p[1].toFixed(1) + "px";
+        ring.textContent = focus3d.name;
+      } else ring.style.display = "none";
+    }
   }
 
-  function syncMarkers(events, persons, places) {
+  function syncMarkers(events, persons, places, capital) {
     markers = [];
     const push = (e, col) => {
       const w = T.world(e.lng, e.lat);
@@ -454,18 +531,39 @@ window.Roam3D = (function () {
     if (!markerBuf) markerBuf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, markerBuf);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    // V54：都城标记（仅用已录坐标，无匹配则不绘制）
+    capMarkers = [];
+    if (capital && capital.lng != null) {
+      const w = T.world(capital.lng, capital.lat);
+      capMarkers.push({ id: "cap:" + capital.name, cap: true, name: capital.name, x: w[0], y: w[1] + 0.4, z: w[2], col: [1.0, 0.86, 0.35] });
+      const cd = new Float32Array(capMarkers.length * 6);
+      capMarkers.forEach((m, i) => cd.set([m.x, m.y, m.z, m.col[0], m.col[1], m.col[2]], i * 6));
+      if (!capBuf) capBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, capBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, cd, gl.DYNAMIC_DRAW);
+    }
   }
   function drawMarkers() {
-    if (!markers.length) return;
+    if (!markers.length && !capMarkers.length) return;
     const gl = T.gl;
     gl.useProgram(markerProg);
     gl.uniformMatrix4fv(gl.getUniformLocation(markerProg, "uVP"), false, T.viewProj);
-    gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 8 * Math.min(2, window.devicePixelRatio || 1)); // v57 画质：提高标记可读性
-    gl.bindBuffer(gl.ARRAY_BUFFER, markerBuf);
     const aPos = gl.getAttribLocation(markerProg, "aPos"), aCol = gl.getAttribLocation(markerProg, "aCol");
-    gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 24, 0);
-    gl.enableVertexAttribArray(aCol); gl.vertexAttribPointer(aCol, 3, gl.FLOAT, false, 24, 12);
-    gl.drawArrays(gl.POINTS, 0, markers.length);
+    if (markers.length) {
+      gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 8 * Math.min(2, window.devicePixelRatio || 1)); // v57 画质：提高标记可读性
+      gl.bindBuffer(gl.ARRAY_BUFFER, markerBuf);
+      gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(aCol); gl.vertexAttribPointer(aCol, 3, gl.FLOAT, false, 24, 12);
+      gl.drawArrays(gl.POINTS, 0, markers.length);
+    }
+    // V54：都城更大更亮 + 聚焦环目标也放大
+    if (capMarkers.length) {
+      gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 17 * Math.min(2, window.devicePixelRatio || 1));
+      gl.bindBuffer(gl.ARRAY_BUFFER, capBuf);
+      gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(aCol); gl.vertexAttribPointer(aCol, 3, gl.FLOAT, false, 24, 12);
+      gl.drawArrays(gl.POINTS, 0, capMarkers.length);
+    }
   }
 
   function frame(ts) {
@@ -646,18 +744,48 @@ window.Roam3D = (function () {
       else if (k === "-") { T.camera.dist = zoomTo(T.camera.dist * 1.1); kick(); e.preventDefault(); }
     });
   }
+  let capTipTimer = null;
+  function showCapTip(name) {
+    const tip = document.getElementById("map-tip");
+    if (!tip || !name) return;
+    const dynName = (cur && cur.name) || (typeof DYNASTIES !== "undefined" && cur ? cur.name : "");
+    const d = typeof DYNASTIES !== "undefined" ? DYNASTIES.find(x => x.name === (cur && cur.name)) : null;
+    tip.innerHTML = "<b>都城 · " + name + "</b>" + (d ? "<br>" + d.name + "　" + fmtYear(d.start) + " — " + fmtYear(d.end) : "");
+    tip.style.display = "";
+    tip.classList.remove("hidden");
+    // 定位到当前都城投影附近（屏幕坐标）
+    const cm = capMarkers[0];
+    if (cm) { const p = T.project(cm.x, cm.y, cm.z); if (p) { tip.style.left = Math.min(p[0] + 14, T.size[0] - 200) + "px"; tip.style.top = Math.max(p[1] - 14, 8) + "px"; } }
+    clearTimeout(capTipTimer);
+    capTipTimer = setTimeout(() => { tip.classList.add("hidden"); }, 3000);
+  }
   function pick(e) {
     const rect = canvas.getBoundingClientRect();
     const px = e.clientX - rect.left, py = e.clientY - rect.top;
-    let best = null, bd = 16;
+    let best = null, bd = 16, bestCap = false, bestCapD = 1e9;
     T.updateVP();
-    markers.forEach(m => {
+    markers.forEach(m => { // 普通事件/人物/地点优先
       const p = T.project(m.x, m.y, m.z);
       if (!p) return;
       const d = Math.hypot(p[0] - px, p[1] - py);
-      if (d < bd) { bd = d; best = m; }
+      if (d < bd) { bd = d; best = m; bestCap = false; }
     });
-    if (best && typeof openDetail === "function") { openDetail(best.id); return; }
+    capMarkers.forEach(m => { // 都城：仅在没有更近的普通标记、且明显更靠近时才命中（同位置如“洛邑/百家争鸣”优先事件）
+      const p = T.project(m.x, m.y, m.z);
+      if (!p) return;
+      const d = Math.hypot(p[0] - px, p[1] - py);
+      if (d < bestCapD) bestCapD = d;
+    });
+    if (bestCapD < bd && bestCapD < 20) { // 都城明显更近
+      const cm = capMarkers.reduce((a, m) => { const p = T.project(m.x, m.y, m.z); const d = p ? Math.hypot(p[0]-px, p[1]-py) : 1e9; return (!a || d < a.d) ? { m, d } : a; }, null);
+      showCapTip(cm && cm.m ? cm.m.name : (bestCapD < 20 ? "都城" : null));
+      return;
+    }
+    if (best && typeof openDetail === "function") { // 事件/人物/地点：选中 + 镜头聚焦高亮 + 详情
+      if (typeof select === "function") { try { select(best.id, { source: "roam", depth: 1 }); } catch (e) {} }
+      if (typeof focusEntity === "function") { try { focusEntity(best.id); } catch (e) {} }
+      openDetail(best.id); return;
+    }
     // v45：点击空白地形，反投影射线与地面相交，显示经纬度和 DEM 海拔。
     if (T.matInvert && T.viewProj && typeof T.elevAt === "function") {
       const inv = T.matInvert(T.viewProj); if (!inv) return;
@@ -730,7 +858,8 @@ window.Roam3D = (function () {
       bind();
       const r = canvas.parentElement.getBoundingClientRect();
       T.resize(r.width, r.height, renderDpr());
-      switchTo(dynastyOf(+document.getElementById("t-end").value).name, performance.now(), T.DEFAULT_VIEW); // v43：首屏中国中心默认
+      const s0 = +document.getElementById("t-start").value, e0 = +document.getElementById("t-end").value;
+      switchTo(dynastyOf(focusYear(s0, e0)).name, performance.now(), T.DEFAULT_VIEW); // V51-4：首屏中国中心默认 + 按窗口中点定朝代
     } catch (e) {
       console.error("[roam3d] ensure failed, fallback to SVG:", e);
       active = false; inited = true;
@@ -739,12 +868,16 @@ window.Roam3D = (function () {
       return;
     }
     inited = true; active = true;
+    T.onTileProgress = kick; // v58：瓦片完成/补丁生成时唤醒一次渲染，静止地图仍可继续加载细节
+    // V54 初始化修复：刚置 active 时 lastSync 多为空（首次走 SVG 分支未存），主动请 app 按当前窗口重算并 sync 一次
+    if (typeof window.__roamRender === "function") { try { window.__roamRender(); } catch (e) { console.warn("[roam3d] init render failed", e); } }
     // 地形资产异步就绪后：收起 SVG 回退、重建标记高度/包围盒并拉起渲染
     T.onReady = () => {
       const svg = document.getElementById("map-svg"); if (svg) svg.style.display = "none";
       const ov = document.getElementById("dynasty-overlay"); if (ov) ov.style.display = "none";
       const tip = document.getElementById("map-tip"); if (tip) tip.style.display = "none";
-      if (lastSync) sync.apply(null, lastSync);
+      if (typeof window.__roamRender === "function") window.__roamRender(); // 用最新窗口重建标记与都城标签
+      else if (lastSync) sync.apply(null, lastSync);
       kick();
     };
     startWatchdog();
@@ -760,8 +893,9 @@ window.Roam3D = (function () {
   function sync(s, e, events, persons, places) {
     if (!active) return;
     lastSync = [s, e, events, persons, places || []];
-    syncMarkers(events, persons, places || []);
-    const era = dynastyOf(e), name = era.name;
+    const era = dynastyOf(focusYear(s, e)), name = era.name; // V51-4：焦点年=窗口中点
+    const cap = terrOf(name) ? capitalOf(DYNASTIES.find(x => x.name === name) || era) : null;
+    syncMarkers(events, persons, places || [], cap); // V54：都城标记随当前朝代
     if (terrOf(name)) {
       if (!cur || cur.name !== name) switchTo(name, performance.now());
     } else {
@@ -771,7 +905,7 @@ window.Roam3D = (function () {
     kick();
   }
   return {
-    ensure, sync, resize, kick,
+    ensure, sync, resize, kick, focusEntity,
     get active() { return active; },
     onReady() { if (state.view === "roam") ensure(); },
     /* v30 任务1：永久兜底入口——加载 2s 仍无帧时由 app.js 调用一次 */

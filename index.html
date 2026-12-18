@@ -21,7 +21,7 @@
 <link rel="alternate icon" href="favicon.ico">
 <link rel="preload" href="fonts/hx-serif.woff2?v=55" as="font" crossorigin>
 <link rel="stylesheet" href="fonts.css?v=55">
-<link rel="stylesheet" href="style.css?v=57">
+<link rel="stylesheet" href="style.css?v=64">
 </head>
 <body>
 <header class="topbar">
@@ -119,7 +119,7 @@
         <option value="">跳转朝代…</option>
       </select>
       <div class="year-jump" role="group" aria-label="按年份定位">
-        <input id="year-jump-input" type="number" min="-2070" max="2026" step="1" inputmode="numeric" placeholder="年份…" aria-label="输入年份，公元前使用负数">
+        <input id="year-jump-input" type="text" inputmode="text" placeholder="公元前600 / 600" aria-label="输入年份，可写公元前或负数">
         <button id="year-jump-btn" class="ghost-btn" type="button" title="将时间窗定位到输入年份">定位</button>
       </div>
       <button id="time-reset-btn" class="ghost-btn" type="button" title="显示完整时间范围">全时段</button>
@@ -150,8 +150,19 @@
         <div id="dynasty-overlay" class="dynasty-overlay hidden" aria-hidden="true"></div>
         <div id="map-tip" class="map-tip hidden" role="tooltip"></div>
         <div id="roam-strip" class="roam-strip" role="group" aria-label="疆域演变条：点击朝代跳转"></div>
-        <div id="roam-labels" class="roam-labels" aria-hidden="true"></div>
-        <section class="terrain-panel" id="terrain-panel" aria-label="三维地形控制">
+          <div id="roam-labels" class="roam-labels" aria-hidden="true"></div>
+          <div id="link-card" class="link-card" role="group" aria-label="时空联动">
+            <div class="lc-row"><span>焦点年</span><b id="lc-year">—</b></div>
+            <div class="lc-row"><span>朝代</span><b id="lc-dyn">—</b></div>
+            <div class="lc-row"><span>都城</span><b id="lc-cap">—</b></div>
+            <div class="lc-row lc-counts"><span>事件 <b id="lc-ev">0</b></span><span>人物 <b id="lc-per">0</b></span></div>
+            <button id="lc-jump" type="button" class="lc-jump">跳转该朝代区间</button>
+          </div>
+          <div id="roam-legend" class="roam-legend" aria-label="图例">
+            <span class="lg lg-cap">都城</span><span class="lg lg-per">人物</span><span class="lg lg-ev">事件</span><span class="lg lg-terr">疆域</span>
+          </div>
+          <button id="tp-toggle" type="button" class="tp-toggle" aria-expanded="false" aria-controls="terrain-panel">图层 ▾</button>
+          <section class="terrain-panel" id="terrain-panel" aria-label="三维地形控制">
           <div class="terrain-panel-head"><b>地形图层</b><span>ETOPO / SRTM</span></div>
           <div class="terrain-presets" role="group" aria-label="地形视角预设">
             <button type="button" data-terrain-view="china" class="on">全国</button>
@@ -211,7 +222,7 @@
   <!-- ═══ 视图三：历史编年与政权对照 ═══ -->
   <section class="view chronicle-view" id="view-chronicle" role="tabpanel" aria-labelledby="tab-chronicle">
     <div class="chronicle-head">
-      <div><div class="chronicle-kicker">HISTORY ATLAS · V55</div><h2>华夏编年 · 历史对照实验室</h2>
+      <div><div class="chronicle-kicker">HISTORY ATLAS · V55 综合版</div><h2>华夏编年 · 历史对照实验室</h2>
       <p>把长时段历史拆成可检索、可比较、可回到地图的时间结构。并存政权各自保留独立时间线。</p></div>
       <div class="chronicle-head-badge">史料边界优先 · 不以示意疆域代替史实</div>
     </div>
@@ -350,10 +361,10 @@
 <script src="dem.js?v=55"></script>
 <script src="detail.js?v=55"></script>
 <script src="hydro.js?v=55"></script>
-<script src="terrain3d.js?v=57"></script>
-<script src="roam3d.js?v=57"></script>
+<script src="terrain3d.js?v=59"></script>
+<script src="roam3d.js?v=62"></script>
 <script src="visual.js?v=55"></script>
-<script src="app.js?v=56"></script>
+<script src="app.js?v=61"></script>
 <script src="chronicle.js?v=55"></script>
 </body>
 </html>
