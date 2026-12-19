@@ -171,3 +171,8 @@ fonts/          霞鹜文楷子集（SIL OFL）
 
 ### V14.2 (2026-12-19) - patch upgrade fix
 - terrain3d updateLOD: when a patch was built while some tiles were still missing (flight/slow net -> coarse parents used), once those tiles arrive the same-key patch is force-rebuilt once, auto-converging to the finer level without wheel/drag/waiting. Missing keys tracked per build (patch.missing); no thrash from unrelated prefetch. terrain v64.
+
+
+### V14.3 (2026-12-19) - slow-net tile priority
+- terrain3d updateLOD: current patch need tiles now have absolute queue priority - prefetch is skipped while a patch is building (lodBusyKey guard) and only runs once the patch is settled; fixes GitHub Pages fresh (slow net) where z7 prefetch starved the 21 needed tiles (stuck loadpct 0 / coarse for 30-40s).
+- chip/loadpct must not drop to 0 while upgrading a same-key patch (progress preserved; patchready stays 1). terrain v65. B/C unchanged.

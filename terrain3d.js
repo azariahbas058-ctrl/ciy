@@ -839,6 +839,8 @@ window.Terrain3D = (function () {
   /* 预取：本级 + 下一级，覆盖 ±1.5 屏（只填缓存，不触发重建；节流 900ms） */
   let prefetchT = 0, prefetchSet = new Set(), prefetchCam = "";
   function prefetchNeighbours(z, now) {
+    // V14.3：当前补丁正在构建时绝不预取，保证 need 瓦片独占队列优先级（修复慢网 GH fresh 卡粗图）
+    if (lodBusyKey) return;
     // F：机位签名变化才重置“已预取”集合；同一机位已预取过的瓦片不再重复入队，避免 LRU 淘汰后的预取风暴/503
     const csig = Math.round(camera.target[0]) + "," + Math.round(camera.target[2]) + "," + Math.round(camera.dist);
     if (csig !== prefetchCam) { prefetchCam = csig; prefetchSet.clear(); }
@@ -881,7 +883,7 @@ window.Terrain3D = (function () {
     }
     const g = gridFor(bboxAt(want >= 10 ? 1 : 1.5, want >= 10 ? 1.08 : 1.0), want); // v40：z11 沿用 z10 的紧边距
     if (!g) { lodLevel = patch ? patch.z : want - 1; return; } // v40：本级放不下（瓦片超 48）→ 标为实际在用级别，不谎报
-    prefetchNeighbours(want, now);            // v26 任务3：补丁在建时同步预取
+    // V14.3：预取不在建补丁前进行（见 reuse 分支），避免慢网下 need 瓦片被挤到队尾
     const key = want + ":" + g.need.map(t => t.join(",")).join(";");
     // v29：备父级瓦片（覆盖区外逐瓦降级到父级精度，而非整片粗高程）
     const needAll = g.need.slice();
@@ -901,7 +903,7 @@ window.Terrain3D = (function () {
       if (drift < span * 0.2) {
         // 但若建补丁时缺失、现已到位的瓦片（升级/父级→本级）→ 强制重建一次，自动收敛到细层级（不靠滚轮/拖拽）
         const upgraded = patch.missing && patch.missing.some(k => tileCache.has(k) || tileMiss.has(k));
-        if (!upgraded) return;
+        if (!upgraded) { prefetchNeighbours(want, now); return; } // V14.3：补丁已完成才预取邻居
         patch.missing = null; // 触发本次重建，重建后按新 bytesMap 重算 missing
       }
     }
