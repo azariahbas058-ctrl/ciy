@@ -237,3 +237,4 @@ fonts/          霞鹜文楷子集（SIL OFL）
 - Explicit render states: `canvas.dataset.rendermode` = `webgl` / `fallback-2d` / `context-lost` (also exposed via `Terrain3D.renderMode`, `window.__ROAM_RENDER_MODE`), with `fallbackReason`.
 - WebGL init failure or `webglcontextlost`: 3D canvas hidden, existing SVG 2D map + markers reused (`renderRoam` via `window.__roamRender`), user sees "二维历史地图 / 当前设备不支持 WebGL..." or "三维渲染已中断..."; timeline/list/selection drawer still work.
 - Verified: forced no-WebGL → fallback-2d, canvas hidden, svg visible (78 g nodes, 48 roam items), clicking item opens `drawer open`, 0 page errors, no tile requests; simulated WEBGL_lose_context → context-lost, svg visible, click opens drawer, 0 page errors; normal QA 56/56 to re-run after publish.
+- Integration fix: roam-hud is display:none in CSS, so the fallback notice now also renders as a visible `.load-chip` (`#roam-fallback-chip`) saying “当前设备不支持 WebGL，已切换为二维历史地图” / “三维渲染已中断，已切换为二维历史地图”; roam v74.

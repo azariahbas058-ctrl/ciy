@@ -926,6 +926,19 @@ window.Roam3D = (function () {
       hud.innerHTML = "<b>二维历史地图</b><br><small>" + text + "</small>";
       hud.classList.remove("hidden");
     }
+    if (mode !== "webgl" && canvas && canvas.parentElement && !document.getElementById("roam-fallback-chip")) {
+      const el = document.createElement("div");
+      el.id = "roam-fallback-chip";
+      el.className = "load-chip";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      canvas.parentElement.appendChild(el);
+    }
+    let chipNote = document.getElementById("roam-fallback-chip");
+    if (chipNote) {
+      chipNote.textContent = mode === "context-lost" ? "三维渲染已中断，已切换为二维历史地图" : "当前设备不支持 WebGL，已切换为二维历史地图";
+      chipNote.style.display = mode === "webgl" ? "none" : "block";
+    }
   }
 
   function enterFallback(mode, note) {
