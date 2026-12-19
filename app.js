@@ -129,14 +129,13 @@ function select(id, opts = {}) {
   const y = entityYearOf(e);
   state.focusYear = y;
   if (y != null && opts.moveTime !== false) {
-    const s = +tStart.value, en = +tEnd.value;
-    if (y < s || y > en) {
-      const w = en - s;
-      setWindow(y - w / 2, y + w / 2, true);
-    }
+    // A. 焦点年唯一来源：选中实体即以该年平移时间窗（保持当前窗宽），使 中点=选中年=卡片焦点年
+    const s = +tStart.value, en = +tEnd.value, w = Math.max(20, en - s);
+    setWindow(y - w / 2, y + w / 2, true);
   }
   updateMarkerHighlight();
   updateFocusCursor();
+  if (state.view === "roam") updateLinkCard();
   if (state.view === "graph") {
     visSet = visibleNodes();
     $("graph-empty").classList.toggle("hidden", visSet.size > 0);
@@ -150,6 +149,7 @@ function clearSelect() {
   state.focusYear = null;
   updateMarkerHighlight();
   updateFocusCursor();
+  if (state.view === "roam") updateLinkCard();
   if (state.view === "graph") { visSet = visibleNodes(); drawGraph(); }
   updateHash(true);
 }
@@ -169,10 +169,16 @@ function updateMarkerHighlight() {
 function updateFocusCursor() {
   const el = $("focus-cursor");
   if (!el) return;
-  if (state.focusYear == null) { el.classList.add("hidden"); return; }
+  // A：焦点线 = 窗口中点，常显；HUD/卡片/疆域/标记共用同一中点
+  const s = +tStart.value, en = +tEnd.value;
+  const mid = Math.round((s + en) / 2);
   el.classList.remove("hidden");
-  el.style.left = pct(state.focusYear) + "%";
-  el.title = "当前选中：" + (BY_ID[state.focusId] ? BY_ID[state.focusId].name : "") + "（" + fmtYear(state.focusYear) + "）";
+  el.style.left = pct(mid) + "%";
+  let lab = el.querySelector(".fc-label");
+  if (!lab) { lab = document.createElement("span"); lab.className = "fc-label"; el.appendChild(lab); }
+  const nm = state.focusId && BY_ID[state.focusId] ? " · " + BY_ID[state.focusId].name : "";
+  lab.textContent = "焦点年 " + fmtYear(mid) + nm;
+  el.title = "焦点年（时间窗中点）：" + fmtYear(mid);
 }
 $("copy-link").addEventListener("click", async () => {
   updateHash();
@@ -267,7 +273,7 @@ function switchView(name, push) {
   });
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
   if (name === "graph") { visSet = visibleNodes(); resizeGraph(); drawGraph(); }
-  if (name === "roam") { loadTerritories(); if (window.Roam3D) { Roam3D.ensure(); Roam3D.kick(); } renderRoam(true); }
+  if (name === "roam") { loadTerritories(); if (window.Roam3D) { Roam3D.ensure(); Roam3D.kick(); } renderRoam(true); requestAnimationFrame(buildEventRow); }
   updateHash(push);
 }
 tabs.addEventListener("click", e => {
@@ -679,6 +685,7 @@ function resizeGraph() {
 new ResizeObserver(() => {
   if (state.view === "graph") resizeGraph();
   if (state.view === "roam" && window.Roam3D) Roam3D.resize();
+  if (state.view === "roam") requestAnimationFrame(fitRoamPanels);
 }).observe(canvas.parentElement);
 
 function nodePath(n) {
@@ -1632,8 +1639,9 @@ function renderRoam(force) {
   $("range-label").textContent = fmtYear(s) + " — " + fmtYear(e);
   tStart.setAttribute("aria-valuetext", fmtYear(s));
   tEnd.setAttribute("aria-valuetext", fmtYear(e));
-  $("playhead").style.left = pct(e) + "%";
+  $("playhead").style.left = pct((s + e) / 2) + "%"; // A：播放头也对齐中点（非播放时即焦点线）
   syncWindowDrag();
+  updateFocusCursor();
 
   const events = ENTITIES.filter(x => x.type === "event" && x.year >= s && x.year <= e);
   const persons = ENTITIES.filter(x => x.type === "person" && (x.birth != null || x.death != null) && (x.birth == null ? -9999 : x.birth) <= e && (x.death == null ? 9999 : x.death) >= s);
@@ -1674,7 +1682,7 @@ function renderRoam(force) {
       el.addEventListener("keydown", ev => { if (ev.key === "Enter") go(); });
     });
   }
-  updateLinkCard(s, e, events, persons);
+  updateLinkCard();
   updateHash();
 }
 
@@ -1686,18 +1694,49 @@ function dynastyOfApp(year) {
   if (year < -1046) return { name: "夏商（无疆域图层）", start: -2070, end: -1047 };
   return { name: "过渡期（无独立疆域图层）", start: year, end: year };
 }
-function updateLinkCard(s, e, events, persons) {
+function updateLinkCard() {
   const card = $("link-card"); if (!card) return;
+  const s = +tStart.value, e = +tEnd.value;
+  const events = ENTITIES.filter(x => x.type === "event" && x.year >= s && x.year <= e);
+  const persons = ENTITIES.filter(x => x.type === "person" && (x.birth != null || x.death != null) && (x.birth == null ? -9999 : x.birth) <= e && (x.death == null ? 9999 : x.death) >= s);
   const mid = Math.round((s + e) / 2);
   const d = dynastyOfApp(mid);
-  const cap = d.capital ? d.capital : "（无经核验都城坐标）";
+  const rc = (typeof window !== "undefined" && window.__ROAM_CAPS) || { matched: [], unmatched: [] };
+  let capTxt;
+  if (rc.matched.length) capTxt = rc.matched.join("、") + (rc.unmatched.length ? "；无坐标：" + rc.unmatched.join("、") : "");
+  else capTxt = d.capital ? (d.capital + "（无坐标）") : "无坐标";
   $("lc-year").textContent = fmtYear(mid);
   $("lc-dyn").textContent = d.name;
-  $("lc-cap").textContent = cap;
+  $("lc-cap").textContent = capTxt; $("lc-cap").title = capTxt;
   $("lc-ev").textContent = events.length;
   $("lc-per").textContent = persons.length;
   const jb = $("lc-jump");
   if (jb) jb.onclick = () => { stopPlay(); setWindow(d.start, d.end, true); };
+  // E：选中实体时展示关联（取现有 ADJ，最多 4 条，点击可选中并聚焦），仅用现有数据不编造
+  const relBox = $("lc-rel");
+  if (relBox) {
+    const fid = state.focusId;
+    if (fid && BY_ID[fid] && typeof ADJ !== "undefined" && ADJ[fid] && ADJ[fid].length) {
+      const rels = ADJ[fid].slice(0, 4);
+      relBox.innerHTML = "<div class='lc-rel-t'>关联</div>" + rels.map(a => {
+        const o = BY_ID[a.other]; if (!o) return "";
+        return `<button type="button" class="lc-rel-i" data-id="${o.id}" title="${esc(o.name)}">${esc(o.name)}${a.dir === "out" ? " →" : " ←"}${typeof a.r === "string" ? esc(a.r) : ""}</button>`;
+      }).join("");
+      relBox.querySelectorAll(".lc-rel-i").forEach(b => b.addEventListener("click", () => {
+        select(b.dataset.id, { source: "roam", depth: 1 }); if (window.Roam3D && Roam3D.focusEntity) Roam3D.focusEntity(b.dataset.id); openDetail(b.dataset.id);
+      }));
+    } else relBox.innerHTML = "";
+  }
+  fitRoamPanels();
+}
+/* 桌面：左下联动卡会因选中后的“关联”列表而变高；地形面板高度随之让位，保证永不覆盖卡片。 */
+function fitRoamPanels() {
+  const panel = $("terrain-panel"), card = $("link-card");
+  if (!panel || !card) return;
+  if (window.innerWidth <= 767) { panel.style.maxHeight = ""; return; }
+  const pr = panel.getBoundingClientRect(), cr = card.getBoundingClientRect();
+  if (pr.height < 40 || cr.height < 40) return;
+  panel.style.maxHeight = Math.max(180, Math.floor(cr.top - pr.top - 8)) + "px";
 }
 // V54 初始化修复：供 roam3d 在置 active / onReady 时回调，按当前窗口重建标记与都城标签
 window.__roamRender = () => renderRoam(true);
@@ -1782,6 +1821,13 @@ function syncWindowDrag() {
   timeWindowDrag.setAttribute("aria-valuenow", String(Math.round((s + e) / 2)));
   timeWindowDrag.setAttribute("aria-valuetext", fmtYear(s) + " 至 " + fmtYear(e));
 }
+let _tlHintT = null;
+function tlHint(text) {
+  const host = $("timeline"); let el = $("tl-hint");
+  if (!el) { el = document.createElement("div"); el.id = "tl-hint"; el.className = "tl-hint"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite"); (host || document.body).appendChild(el); }
+  el.textContent = text; el.classList.add("show");
+  clearTimeout(_tlHintT); _tlHintT = setTimeout(() => el.classList.remove("show"), 1600);
+}
 if (timeWindowDrag) {
   timeWindowDrag.addEventListener("pointerdown", e => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
@@ -1806,9 +1852,14 @@ if (timeWindowDrag) {
   });
   const endWindowDrag = e => {
     if (!windowDrag || e.pointerId !== windowDrag.pointerId) return;
+    const hadMoved = windowDrag.moved;
     windowDrag = null;
     timeWindowDrag.classList.remove("is-dragging");
     syncWindowDrag();
+    if (hadMoved) {
+      const s = +tStart.value, en = +tEnd.value;
+      tlHint("已定位 " + fmtYear(s) + " — " + fmtYear(en) + "（焦点年 " + fmtYear(Math.round((s + en) / 2)) + "）");
+    }
   };
   timeWindowDrag.addEventListener("pointerup", endWindowDrag);
   timeWindowDrag.addEventListener("pointercancel", endWindowDrag);
@@ -2043,16 +2094,22 @@ function buildEventRow() {
   const row = $("event-row");
   row.innerHTML = "";
   const evs = ENTITIES.filter(e => e.type === "event").sort((a, b) => a.year - b.year);
+  // D：按实际渲染宽度动态聚簇——相邻簇中心 ≥18px（含点宽余量）即独立，否则并入徽标；单行 → 保证 0 矩形重叠
+  const rowW = row.clientWidth || 1040;
+  const gapPct = Math.max(1.6, 18 / rowW * 100);
   const clusters = [];
   evs.forEach(e => {
+    const lp = pct(e.year);
     const c = clusters[clusters.length - 1];
-    if (c && e.year - c.year <= 14) c.items.push(e);
-    else clusters.push({ year: e.year, items: [e] });
+    if (c && lp - c.lastPct < gapPct) { c.items.push(e); c.lastPct = lp; c.sum += lp; c.n++; }
+    else clusters.push({ items: [e], firstPct: lp, lastPct: lp, sum: lp, n: 1 });
   });
   clusters.forEach(c => {
+    const left = c.sum / c.n; // 簇中心
     const el = document.createElement("button");
     el.className = "ev-dot" + (c.items.length > 1 ? " cluster" : "");
-    el.style.left = pct(c.year) + "%";
+    el.style.left = left + "%";
+    el.style.top = "4px";
     el.title = c.items.map(e => fmtShort(e.year) + " " + e.name).join("、");
     el.setAttribute("aria-label", el.title);
     if (c.items.length > 1) el.textContent = c.items.length;
@@ -2060,6 +2117,7 @@ function buildEventRow() {
       ev.stopPropagation();
       if (c.items.length === 1) {
         select(c.items[0].id, { source: "roam", depth: 1 });
+        if (window.Roam3D && Roam3D.focusEntity) Roam3D.focusEntity(c.items[0].id);
         openDetail(c.items[0].id);
       } else showEventPop(c);
     });
@@ -2069,10 +2127,10 @@ function buildEventRow() {
 function showEventPop(c) {
   const pop = $("event-pop");
   pop.innerHTML = c.items.map(e => `<div class="ep-item" data-id="${e.id}" role="button" tabindex="0">${fmtShort(e.year)}　${esc(e.name)}</div>`).join("");
-  pop.style.left = clamp(pct(c.year), 2, 88) + "%";
+  pop.style.left = clamp(c.sum / c.n, 2, 88) + "%";
   pop.classList.remove("hidden");
   pop.querySelectorAll(".ep-item").forEach(el => {
-    const go = () => { pop.classList.add("hidden"); select(el.dataset.id, { source: "roam", depth: 1 }); openDetail(el.dataset.id); };
+    const go = () => { pop.classList.add("hidden"); select(el.dataset.id, { source: "roam", depth: 1 }); if (window.Roam3D && Roam3D.focusEntity) Roam3D.focusEntity(el.dataset.id); openDetail(el.dataset.id); };
     el.addEventListener("click", go);
     el.addEventListener("keydown", ev => { if (ev.key === "Enter") go(); });
   });
@@ -2645,7 +2703,7 @@ fitView();
 drawGraph();
 if (state.view === "graph" && state.focusId) centerOn(state.focusId);
 const SITE_VERSION = "V55 综合版";
-const SITE_UPDATED = "2026-12-18";
+const SITE_UPDATED = "2026-12-19";
 // 计数随数据变化，勿硬编码。
 $("foot-text").textContent =
   `历史知识图谱：${ENTITIES.length} 个实体 · ${RELATIONS.length} 条关系 · 全朝代目录 ${DYNASTY_CATALOG.length} 项（含并存政权）· 历史编年、同期对照与史料档案。疆域轮廓为时代级示意，争议年代与边界需结合史料核验。 · ${SITE_VERSION} · ${SITE_UPDATED}`;
@@ -2667,6 +2725,8 @@ addMsg("ai", `你好，我是星河问答。默认由内置图谱引擎回答（
 if (window.visualViewport) {
   window.visualViewport.addEventListener("resize", () => {
     if (state.view === "chat") $("chat-form").scrollIntoView({ block: "end" });
+    if (state.view === "roam") buildEventRow(); // D：宽度变化后按新宽度重建锚点，保持 0 重叠
+    if (state.view === "roam") requestAnimationFrame(fitRoamPanels);
   });
 }
 

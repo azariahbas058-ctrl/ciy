@@ -403,7 +403,7 @@ window.Roam3D = (function () {
   const CITY_COORD = { "长安": [108.9, 34.3], "咸阳": [108.7, 34.4], "大兴": [108.9, 34.3], "镐京": [108.7, 34.25],
     "洛阳": [112.4, 34.6], "洛邑": [112.4, 34.6], "东京开封": [114.3, 34.8], "开封": [114.3, 34.8], "临安": [120.2, 30.3],
     "建康": [118.8, 32.0], "建业": [118.8, 32.0], "金陵": [118.8, 32.0], "大都": [116.4, 39.9], "北京": [116.4, 39.9],
-    "南京": [118.8, 32.0], "成都": [104.1, 30.7], "平城": [113.3, 40.1], "番禺": [113.3, 23.1] };
+    "南京": [118.8, 32.0], "成都": [104.1, 30.7], "番禺": [113.3, 23.1] }; // 平城按用户口径视为“无坐标”，不入表
   // 取朝代 capital 文本里的第一个可定位都城（按 / ／ → （）切分），仅匹配已录坐标
   function capitalOf(dyn) {
     if (!dyn || !dyn.capital) return null;
@@ -411,6 +411,27 @@ window.Roam3D = (function () {
     for (const t of toks) { if (CITY_COORD[t]) return { name: t, lng: CITY_COORD[t][0], lat: CITY_COORD[t][1] }; }
     for (const t of toks) { for (const k in CITY_COORD) { if (t.includes(k)) return { name: k, lng: CITY_COORD[k][0], lat: CITY_COORD[k][1] }; } }
     return null;
+  }
+  // 解析都城字段：去掉（…）/(…)括注 → 按 ／、/、→ 拆分 → 仅留真实都城名（不臆测）
+  function capTokens(dyn) {
+    if (!dyn || !dyn.capital) return [];
+    return String(dyn.capital).replace(/（[^）]*）/g, "").replace(/\([^)]*\)/g, "")
+      .split(/[／/、→]+/).map(s => s.trim()).filter(s => s && !/^\d+$/.test(s));
+  }
+  // 返回该朝代全部可定位都城（含并存/多都），仅用已录坐标；无坐标的另列入 unmatched，不画伪点
+  function capitalList(dyn) {
+    const toks = capTokens(dyn);
+    const out = [], seen = new Set();
+    for (const t of toks) {
+      let key = CITY_COORD[t] ? t : null;
+      if (!key) for (const k in CITY_COORD) { if (t.includes(k)) { key = k; break; } }
+      if (key && !seen.has(key)) { const c = CITY_COORD[key]; if (!out.some(o => o.lng === c[0] && o.lat === c[1])) { seen.add(key); out.push({ name: key, lng: c[0], lat: c[1] }); } }
+    }
+    return out;
+  }
+  function unmatchedCapitals(dyn) {
+    const list = capitalList(dyn);
+    return capTokens(dyn).filter(t => !list.some(c => t === c.name || t.includes(c.name) || c.name.includes(t)));
   }
   // V54：右侧人物/事件点击后的镜头聚焦目标与高亮环
   let focus3d = null;
@@ -516,7 +537,7 @@ window.Roam3D = (function () {
     }
   }
 
-  function syncMarkers(events, persons, places, capital) {
+  function syncMarkers(events, persons, places, capitals) {
     markers = [];
     const push = (e, col) => {
       const w = T.world(e.lng, e.lat);
@@ -531,17 +552,22 @@ window.Roam3D = (function () {
     if (!markerBuf) markerBuf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, markerBuf);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-    // V54：都城标记（仅用已录坐标，无匹配则不绘制）
+    // V54：都城标记（复用已录坐标，无匹配则不绘制）——支持并存/多都，全部绘制
     capMarkers = [];
-    if (capital && capital.lng != null) {
-      const w = T.world(capital.lng, capital.lat);
-      capMarkers.push({ id: "cap:" + capital.name, cap: true, name: capital.name, x: w[0], y: w[1] + 0.4, z: w[2], col: [1.0, 0.86, 0.35] });
+    (Array.isArray(capitals) ? capitals : (capitals ? [capitals] : [])).forEach(cp => {
+      if (cp && cp.lng != null) {
+        const w = T.world(cp.lng, cp.lat);
+        capMarkers.push({ id: "cap:" + cp.name, cap: true, name: cp.name, x: w[0], y: w[1] + 0.4, z: w[2], col: [1.0, 0.86, 0.35] });
+      }
+    });
+    if (capMarkers.length) {
       const cd = new Float32Array(capMarkers.length * 6);
       capMarkers.forEach((m, i) => cd.set([m.x, m.y, m.z, m.col[0], m.col[1], m.col[2]], i * 6));
       if (!capBuf) capBuf = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, capBuf);
       gl.bufferData(gl.ARRAY_BUFFER, cd, gl.DYNAMIC_DRAW);
     }
+    if (canvas) canvas.dataset.caps = String(capMarkers.length); // E：可核验并存都城数量
   }
   function drawMarkers() {
     if (!markers.length && !capMarkers.length) return;
@@ -753,8 +779,8 @@ window.Roam3D = (function () {
     tip.innerHTML = "<b>都城 · " + name + "</b>" + (d ? "<br>" + d.name + "　" + fmtYear(d.start) + " — " + fmtYear(d.end) : "");
     tip.style.display = "";
     tip.classList.remove("hidden");
-    // 定位到当前都城投影附近（屏幕坐标）
-    const cm = capMarkers[0];
+    // 定位到被点都城投影（按 name 取对应 capMarker，而非固定第一个）
+    const cm = capMarkers.find(m => m.name === name) || capMarkers[0];
     if (cm) { const p = T.project(cm.x, cm.y, cm.z); if (p) { tip.style.left = Math.min(p[0] + 14, T.size[0] - 200) + "px"; tip.style.top = Math.max(p[1] - 14, 8) + "px"; } }
     clearTimeout(capTipTimer);
     capTipTimer = setTimeout(() => { tip.classList.add("hidden"); }, 3000);
@@ -894,8 +920,13 @@ window.Roam3D = (function () {
     if (!active) return;
     lastSync = [s, e, events, persons, places || []];
     const era = dynastyOf(focusYear(s, e)), name = era.name; // V51-4：焦点年=窗口中点
-    const cap = terrOf(name) ? capitalOf(DYNASTIES.find(x => x.name === name) || era) : null;
-    syncMarkers(events, persons, places || [], cap); // V54：都城标记随当前朝代
+    const dyn = (typeof DYNASTIES !== "undefined" ? DYNASTIES.find(x => x.name === name) : null) || era;
+    const caps = terrOf(name) ? capitalList(dyn) : [];
+    // E：有坐标 / 无坐标都城，供联动卡片明示（无可靠坐标不画伪点）
+    try {
+      window.__ROAM_CAPS = { matched: caps.map(c => c.name), unmatched: unmatchedCapitals(dyn) };
+    } catch (e) { window.__ROAM_CAPS = { matched: [], unmatched: [] }; }
+    syncMarkers(events, persons, places || [], caps); // V54/E：都城标记（含并存/多都）随当前朝代
     if (terrOf(name)) {
       if (!cur || cur.name !== name) switchTo(name, performance.now());
     } else {

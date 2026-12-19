@@ -14,7 +14,7 @@ window.Terrain3D = (function () {
   /* v41 §4：统一调色三件套（逐像素、不动色带常量）。§4.1/§11 要求对参考图达标：
      纯全局 dim/desat 理论下界 maxdiff≈28（高原需 G/B 增亮、海需整体压暗——方向冲突），
      故扩展为 每通道增益 + 高海拔平地 lift（高原）+ 陡坡压暗（山地），仍为统一管线。 */
-  const GRADE = { g0: [0.723, 0.792, 0.763], lift: [1.248, 1.30, 1.28], dark: [0.79, 0.80, 0.81] }; // V53：二次压暗微升到 0.79–0.81，配合抬亮降 std
+  const GRADE = { g0: [0.723, 0.792, 0.763], lift: [1.248, 1.30, 1.28], dark: [0.68, 0.71, 0.74] }; // V53：用户折中档二次压暗，接近 V50
   const SEA_RAW = [0.37, 0.70, 0.68];
   function seaAdj() { return SEA_RAW.map((v, i) => v * GRADE.g0[i]); } // 海面：仅增益（eH=0/slope=0）
   let SEA_ADJ = seaAdj();
@@ -277,8 +277,8 @@ window.Terrain3D = (function () {
         base = mix(base, vec3(0.88, 0.82, 0.68), smoothstep(600.0, 2800.0, eH));  // 高原米色
         base = mix(base, vec3(0.80, 0.70, 0.54), smoothstep(2800.0, 4600.0, eH));
         // 山地按坡度上铜锈
-        float m = smoothstep(0.18, 0.58, slope); // V53：折中：缓坡基本不上锈，陡坡适度
-        vec3 rust = mix(vec3(0.70, 0.42, 0.22), vec3(0.48, 0.28, 0.16), smoothstep(0.42, 0.88, slope)); // V53：折中棕，避免黑褐斑块也避免发白
+        float m = smoothstep(0.20, 0.60, slope); // V53：用户档
+        vec3 rust = mix(vec3(0.70, 0.40, 0.20), vec3(0.44, 0.23, 0.13), smoothstep(0.42, 0.88, slope)); // V53：用户档棕，避免黑褐斑块
         base = mix(base, rust, m);
         // 雪线：只在很高且较平的地方留白
         float snow = smoothstep(5300.0, 6200.0, eH) * (1.0 - 0.6 * slope);
@@ -286,20 +286,20 @@ window.Terrain3D = (function () {
         // 强西北光：暗部压深、亮部允许过 1
         vec3 L = normalize(vec3(-0.60, 0.66, 0.42));
         float d = max(dot(n, L), 0.0);
-        float shade = 0.52 + 1.16 * pow(d, 1.26); // V53：再微调到目标带 mean≈130，抬阴影地板、压缩暗端降 std
+        float shade = 0.37 + 1.17 * pow(d, 1.38); // V53：按用户折中档（中心裁剪口径 mean≈133），背光有层次又不发黑
         c = base * shade;
         // v57 画质：高地边缘保留一点环境光，平缓高原增加柔和冷光，避免大面积色带发平
         vec3 viewDir = normalize(uEye - vW);
         float facing = clamp(dot(n, viewDir), 0.0, 1.0);
         float rim = pow(1.0 - facing, 2.0);
-        float ambient = 1.00 + 0.03 * rim; // V53：环境光折中偏亮
+        float ambient = 0.95 + 0.04 * rim; // V53：用户折中档环境光
         float plateauGlow = smoothstep(3600.0, 6200.0, eH) * (1.0 - slope) * 0.08;
         c *= ambient + plateauGlow;
         ${contour}
       }
       // v41 §4：统一调色（逐像素、不动色带常量）：①每通道增益 ②高海拔平地 lift（高原）③陡坡压暗（山地）
       c *= uG0;
-      float steepG = smoothstep(0.28, 0.72, sHG); // V53：压暗起点从 0.10 延后到 0.28，中缓坡不再二次压暗
+      float steepG = smoothstep(0.22, 0.66, sHG); // V53：用户档二次压暗门控
       float flatH = smoothstep(1000.0, 2600.0, eHG) * (1.0 - steepG);
       c = mix(c, c * uLift, flatH);
       c *= mix(vec3(1.0), uDark, steepG);
@@ -834,8 +834,11 @@ window.Terrain3D = (function () {
     return null;
   }
   /* 预取：本级 + 下一级，覆盖 ±1.5 屏（只填缓存，不触发重建；节流 900ms） */
-  let prefetchT = 0;
+  let prefetchT = 0, prefetchSet = new Set(), prefetchCam = "";
   function prefetchNeighbours(z, now) {
+    // F：机位签名变化才重置“已预取”集合；同一机位已预取过的瓦片不再重复入队，避免 LRU 淘汰后的预取风暴/503
+    const csig = Math.round(camera.target[0]) + "," + Math.round(camera.target[2]) + "," + Math.round(camera.dist);
+    if (csig !== prefetchCam) { prefetchCam = csig; prefetchSet.clear(); }
     if (now - prefetchT < 900) return;
     prefetchT = now;
     const bb = fetchBBox();
@@ -850,7 +853,8 @@ window.Terrain3D = (function () {
         if (zz >= 10 && !covers[zz]) { coverReady(zz); continue; } // v40：z10/z11 清单未就绪不预取
         if (covers[zz] && !hasTile(zz, x, y)) continue; // v29：覆盖外不预取
         const key = tileKey(zz, x, y);
-        if (tileCache.has(key) || tileMiss.has(key)) continue;
+        if (tileCache.has(key) || tileMiss.has(key) || prefetchSet.has(key)) continue; // F：同机位已预取去重
+        prefetchSet.add(key);
         tileQueue.push({ z: zz, x, y, ok: () => {}, err: () => {} });
       }
     }
