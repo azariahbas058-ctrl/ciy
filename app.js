@@ -1606,6 +1606,21 @@ function svgEl(tag, attrs, parent) {
 
 let dynMarkers = null;
 const markerEls = new Map();
+function bindRoamSvgMarker(g, e) {
+  const kind = e.type === "person" ? "人物" : e.type === "event" ? "事件" : "地点/都城";
+  g.setAttribute("role", "button");
+  g.setAttribute("tabindex", "0");
+  g.setAttribute("aria-label", kind + "：" + e.name);
+  g.dataset.roamMarker = "1";
+  const activate = ev => {
+    if (ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " " && ev.key !== "Spacebar") return;
+    if (ev.type === "keydown") ev.preventDefault();
+    select(e.id, { source: "roam", depth: 1 });
+    openDetail(e.id);
+  };
+  g.addEventListener("click", activate);
+  g.addEventListener("keydown", activate);
+}
 function buildMapBase() {
   mapSvg.innerHTML = "";
   for (let lng = 60; lng <= 140; lng += 10) {
@@ -1621,7 +1636,7 @@ function buildMapBase() {
   const pts = OUTLINE.map(p => projX(p[0]).toFixed(1) + "," + projY(p[1]).toFixed(1)).join(" ");
   svgEl("polygon", { points: pts, fill: "rgba(212,162,78,0.05)", stroke: "#57431f", "stroke-width": 1.5, "stroke-linejoin": "round" }, mapSvg);
   ENTITIES.filter(e => e.type === "place").forEach(p => {
-    const g = svgEl("g", { cursor: "pointer", tabindex: "0", role: "button", "aria-label": "地点：" + p.name }, mapSvg);
+    const g = svgEl("g", { cursor: "pointer" }, mapSvg);
     const shape = svgEl("rect", {
       x: projX(p.lng) - 3.5, y: projY(p.lat) - 3.5, width: 7, height: 7,
       fill: "#58a18f", transform: `rotate(45 ${projX(p.lng)} ${projY(p.lat)})`, opacity: 0.9
@@ -1629,8 +1644,7 @@ function buildMapBase() {
     const t = svgEl("text", { x: projX(p.lng) + 8, y: projY(p.lat) + 4, fill: "#7fb5a6", "font-size": 11 }, g);
     t.textContent = p.name;
     const title = svgEl("title", {}, g); title.textContent = p.name + " · " + p.desc;
-    g.addEventListener("click", () => { select(p.id, { source: "roam" }); openDetail(p.id); });
-    g.addEventListener("keydown", ev => { if (ev.key === "Enter") { select(p.id, { source: "roam" }); openDetail(p.id); } });
+    bindRoamSvgMarker(g, p);
     mapSvg.appendChild(g);
     markerEls.set(p.id, { g, kind: "place", shape });
   });
@@ -1656,7 +1670,7 @@ function makeMarker(e) {
     t.textContent = e.name;
     const title = svgEl("title", {}, g); title.textContent = e.name + "（" + entityYears(e) + "）";
   }
-  g.addEventListener("click", () => { select(e.id, { source: "roam", depth: 1 }); openDetail(e.id); });
+  bindRoamSvgMarker(g, e);
   const m = { g, kind: e.type, shape };
   markerEls.set(e.id, m);
   return m;

@@ -21,6 +21,7 @@ window.Roam3D = (function () {
   let scrProg = null, fanBuf = null, quadBuf = null, lineBuf = null;
   let fly = null, raf = null, dirty = true;
   let lastDraw = 0, frames = 0, watchdog = null, lastSync = null;
+  let watchdogReadyAt = 0, watchdogSawReadyFrame = false, renderErrorRun = 0, autoFallbackUsed = false;
   let hudEl = null, stripEl = null, labelsEl = null, labels = [];
   let chipEl = null; // A：加载状态 chip
   let fanFallback = false; // 无 stencil 时屏幕扇形加色兜底
@@ -687,14 +688,24 @@ window.Roam3D = (function () {
         updateLoadChip(); // A：加载状态 chip
         lastDraw = performance.now();
         frames++;
+        watchdogSawReadyFrame = true;
+        watchdogReadyAt = 0;
+        renderErrorRun = 0;
         if (canvas) {
           canvas.dataset.frames = String(frames); // 可观测：远程判断是否出图
           canvas.dataset.lastErr = "";
         }
       }
     } catch (e) {
-      console.error("[roam3d] frame error:", e);
+      renderErrorRun++;
+      console.warn("[roam3d] frame error:", e);
       if (canvas) canvas.dataset.lastErr = String(e && e.message || e); // v21：黑屏定位观测点
+      if (renderErrorRun >= 3 && active && !autoFallbackUsed) {
+        autoFallbackUsed = true;
+        enterFallback("fallback-2d", "render-errors");
+      } else if (active) {
+        kick();
+      }
     } finally {
       if (active && !document.hidden && state.view === "roam" &&
         (dirty || fly || ghost || prev || (cur && performance.now() - cur.t0 < TERRITORY_FADE_MS) || T.hiAnimating)) {
@@ -736,7 +747,28 @@ window.Roam3D = (function () {
   function startWatchdog() {
     if (watchdog) return;
     watchdog = setInterval(() => {
-      if (active && state.view === "roam" && !document.hidden && (dirty || fly || ghost || prev || T.hiAnimating) && performance.now() - lastDraw > 600) kick();
+      const now = performance.now();
+      if (!active || state.view !== "roam" || document.hidden) {
+        watchdogReadyAt = 0;
+        watchdogSawReadyFrame = false;
+        return;
+      }
+      // DEM 解码期间不触发自动降级
+      if (!T || !T.ready) {
+        watchdogReadyAt = 0;
+        return;
+      }
+      // T.ready 后约 4.5 秒仍没有成功帧，才切换二维层
+      if (!watchdogSawReadyFrame) {
+        if (!watchdogReadyAt) watchdogReadyAt = now;
+        if (now - watchdogReadyAt >= 4500 && !autoFallbackUsed) {
+          autoFallbackUsed = true;
+          enterFallback("fallback-2d", "no-frame-after-ready");
+          return;
+        }
+        return;
+      }
+      if ((dirty || fly || ghost || prev || T.hiAnimating) && now - lastDraw > 600) kick();
     }, 300);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) kick(); });
   }
@@ -1012,6 +1044,10 @@ window.Roam3D = (function () {
       return;
     }
     inited = true; active = true;
+    watchdogReadyAt = 0;
+    watchdogSawReadyFrame = false;
+    renderErrorRun = 0;
+    autoFallbackUsed = false;
     T.onTileProgress = kick; // v58：瓦片完成/补丁生成时唤醒一次渲染，静止地图仍可继续加载细节
     // V54 初始化修复：刚置 active 时 lastSync 多为空（首次走 SVG 分支未存），主动请 app 按当前窗口重算并 sync 一次
     if (typeof window.__roamRender === "function") { try { window.__roamRender(); } catch (e) { console.warn("[roam3d] init render failed", e); } }
