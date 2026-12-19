@@ -615,7 +615,11 @@ window.Roam3D = (function () {
     if (!canvas || !canvas.parentElement) return;
     if (!chipEl) { chipEl = document.createElement("div"); chipEl.className = "load-chip"; chipEl.setAttribute("role", "status"); chipEl.setAttribute("aria-live", "polite"); canvas.parentElement.appendChild(chipEl); }
     const d = canvas.dataset;
-    if (d.patchstage === "full" && d.patchready === "1") {
+    if (!d.buildid || d.buildid === "0") {
+      chipEl.textContent = d.ready === "1" ? "地形总览 · 选择地形区域查看细节" : "地形准备中…";
+      chipEl.classList.remove("done");
+    }
+    else if (d.patchstage === "full" && d.patchready === "1") {
       chipEl.textContent = "地形细节已就绪";
       chipEl.classList.add("done");
     }
@@ -632,7 +636,9 @@ window.Roam3D = (function () {
   function frame(ts) {
     raf = null;
     try {
-      if (!active || document.hidden || state.view !== "roam" || !T.ready) return;
+      if (!active || document.hidden || state.view !== "roam") return;
+      // 深链/异步 DEM：T.ready 尚未为真时继续排下一帧，解码完成后自动进入 render/LOD/build。
+      if (!T.ready) { raf = requestAnimationFrame(frame); return; }
       const now = ts;
       if (fly) {
         const k = Math.min(1, (now - fly.t0) / (fly.duration || 600));
