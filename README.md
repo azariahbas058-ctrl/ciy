@@ -211,3 +211,8 @@ fonts/          霞鹜文楷子集（SIL OFL）
 
 ### V21.1 (2026-12-19) - <=350px roam-bar to 2 rows, style75/app72
 - Only @media(max-width:350px): hide standalone #time-reset-btn and expose it via the 更多 menu (#more-reset forwarding); tighter year-input/select/gaps/font. 320x568 roam-bar 115px(3 rows) -> ~76px(2 rows), card top 244 -> ~205. 360/375/390/412/768/1280 unchanged. No terrain/relation/progress change.
+
+### V22 (2026-12-19) - LOD build session guard (ChatGPT-authored; terrain v71)
+- terrain3d.js: buildId + viewport key per patch build; stale core/edge callbacks cannot mutate the live session (seenKeys/ownKeys per g.need). Cached and tileMiss tiles settle without remaining; per-job 11s watchdog keeps active/queue terminal so a hung request cannot pin active=1.
+- Stage/readiness: stage=base|core|full|fallback; patchFine>=0.999 only when full z8 set is built; loadpct 0->100 monotonic; patchready=1 only at full. ?diag=1 adds buildId/stage/remaining/queue/active/need/done/loadpct/LOD/RTT p50/p90/lastErr/tileTrace.
+- Verified locally (clone): first patchFine 3.15s, loadpct 100@3.15s, done=need=21, stage full, 15s/25s stable, mean137.5/std48.4, console/page errors 0; qa_v14 56/56. No z7 provisional yet; GH slow-CDN startup remains for the next ChatGPT step.

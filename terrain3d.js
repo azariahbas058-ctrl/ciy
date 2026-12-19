@@ -732,17 +732,42 @@ window.Terrain3D = (function () {
   const RETRY = [500, 1500, 4000];
   const tileCache = new Map(), tileMiss = new Set(), tileInflight = new Map();
   let tileQueue = [], tileActive = 0, tileLoaded = 0, lodBusyKey = null;
+  const JOB_WATCHDOG_MS = 11000; // 单个 build job 最长占用时间，避免 active 永久卡住
+  let buildSeq = 0, activeBuildId = 0, activeViewportKey = "";
   let onTileProgress = null;
   function notifyTileProgress() { if (onTileProgress) onTileProgress(); } // v58：后台瓦片完成后唤醒一次按需渲染
   let patch = null, patchPrev = null, lodLevel = 6, lodLog = -1, patchFine = 0;
   // A：按“补丁构建会话”跟踪线性进度（用稳定 key 而非移动 camera.target；回调只更新本会话；done≤need；加载态不回退 1）
-  let loadSess = { key: "", need: 0, done: 0, built: false };
+  let loadSess = {
+    id: 0, key: "", viewportKey: "", need: 0, done: 0,
+    built: false, full: false, provisional: false,
+    failed: false, failedCount: 0, stage: "base",
+    remaining: new Set()
+  };
   let loadProgMax = 0, loadProgKey = "";
   let rttEMA = 0; // P0：滚动平均瓦片加载耗时(ms)，高则判定慢网 → 抑制预取
-  const tileMs = []; const lastErr = { code: "", at: 0 }; // P1 诊断：每瓦耗时样本 + 末次错误
+  const tileMs = [];
+  const tileTrace = [];
+  const lastErr = { code: "", at: 0 }; // P1 诊断：每瓦耗时样本 + 末次错误
   let patchMissingCount = 0; // V16：当前补丁未就绪瓦片数（>0 = 核心阶段，loadpct 封顶 85）
+  let lastFailedViewportKey = "", lastFailedAt = 0;
   const tileKey = (z, x, y) => z + "/" + x + "/" + y;
   const cacheLimit = () => (MOBILE || SOFTWARE || Number(navigator.deviceMemory || 4) <= 2) ? 24 : MAX_TILES;
+  function isLiveSession(sess) {
+    return !!sess &&
+      loadSess === sess &&
+      activeBuildId === sess.id &&
+      activeViewportKey === sess.viewportKey;
+  }
+  function noteTile(z, x, y, status, ms) {
+    const rec = { key: tileKey(z, x, y), status, ms: Math.max(0, Math.round(ms || 0)) };
+    tileTrace.push(rec);
+    if (tileTrace.length > 32) tileTrace.shift();
+    if (status !== "ok" && status !== "cache" && status !== "skip") {
+      lastErr.code = status;
+      lastErr.at = performance.now();
+    }
+  }
   /* v29：各级覆盖清单（tiles/{z}/index.json，与目录同步；扩区域后重新生成）。
      覆盖外不发请求 → 零 404，采样降父级；z6–z9 清单初始化预载（合计约 1.2KB），z10 懒加载。 */
   const covers = {}, coverP = {};
@@ -761,18 +786,36 @@ window.Terrain3D = (function () {
       const img = new Image();
       const _t = performance.now(); // P0：测真实网络耗时
       let done = false;
-      const to = setTimeout(() => { if (done) return; done = true; rej({ code: "timeout" }); }, 9000);
+      const to = setTimeout(() => {
+        if (done) return;
+        done = true;
+        noteTile(z, x, y, "timeout", performance.now() - _t);
+        rej({ code: "timeout" });
+      }, 9000);
       img.onload = () => {
         if (done) return; done = true; clearTimeout(to);
-        const ms = performance.now() - _t; rttEMA = rttEMA ? rttEMA * 0.7 + ms * 0.3 : ms;
+        const ms = performance.now() - _t;
+        noteTile(z, x, y, "ok", ms);
+        rttEMA = rttEMA ? rttEMA * 0.7 + ms * 0.3 : ms;
         tileMs.push(ms); if (tileMs.length > 60) tileMs.shift();
-        const cv = document.createElement("canvas");
-        cv.width = 256; cv.height = 256;
-        const cx = cv.getContext("2d");
-        cx.drawImage(img, 0, 0);
-        res({ bytes: cx.getImageData(0, 0, 256, 256).data });
+        try {
+          const cv = document.createElement("canvas");
+          cv.width = 256; cv.height = 256;
+          const cx = cv.getContext("2d");
+          cx.drawImage(img, 0, 0);
+          res({ bytes: cx.getImageData(0, 0, 256, 256).data });
+        } catch (e) {
+          noteTile(z, x, y, "decode", ms);
+          rej({ code: "decode" });
+        }
       };
-      img.onerror = () => { if (done) return; done = true; clearTimeout(to); rej({ code: "404" }); };
+      img.onerror = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(to);
+        noteTile(z, x, y, "404", performance.now() - _t);
+        rej({ code: "404" });
+      };
       img.src = "tiles/" + z + "/" + x + "/" + y + ".png";
     });
   }
@@ -784,12 +827,19 @@ window.Terrain3D = (function () {
     });
   }
   function loadTile(z, x, y) {
-    if (z === 10 && !covers[10]) return Promise.resolve(null); // v29：清单未就绪不发 z10 请求
-    if (covers[z] && !hasTile(z, x, y)) return Promise.resolve(null); // v29：覆盖外零请求
+    if (z === 10 && !covers[10]) {
+      noteTile(z, x, y, "skip", 0);
+      return Promise.resolve(null); // v29：清单未就绪不发 z10 请求
+    }
+    if (covers[z] && !hasTile(z, x, y)) {
+      noteTile(z, x, y, "skip", 0);
+      return Promise.resolve(null); // v29：覆盖外零请求
+    }
     const key = tileKey(z, x, y);
     if (tileCache.has(key)) {
       const v = tileCache.get(key);
       tileCache.delete(key); tileCache.set(key, v); // LRU touch
+      noteTile(z, x, y, "cache", 0);
       return Promise.resolve(v);
     }
     if (tileMiss.has(key)) return Promise.resolve(null);
@@ -809,7 +859,38 @@ window.Terrain3D = (function () {
     while (tileActive < 8 && tileQueue.length) { // P0：慢网下提高 need 并发 6→8
       const job = tileQueue.shift();
       tileActive++;
-      loadTile(job.z, job.x, job.y).then(job.ok, job.err).then(() => { tileActive--; pump(); });
+      let closed = false;
+      let timer = 0;
+      const closeJob = (v, status) => {
+        if (closed) return;
+        closed = true;
+        if (timer) clearTimeout(timer);
+        try {
+          if (typeof job.finish === "function") {
+            job.finish(v, status);
+          } else if (status === "ok" || status === "cache") {
+            if (typeof job.ok === "function") job.ok(v);
+          } else if (typeof job.err === "function") {
+            job.err(status);
+          }
+        } catch (e) {
+          console.warn("[terrain3d] tile job callback failed", e);
+        } finally {
+          tileActive = Math.max(0, tileActive - 1);
+          pump();
+        }
+      };
+      timer = setTimeout(() => {
+        noteTile(job.z, job.x, job.y, "job-timeout", JOB_WATCHDOG_MS);
+        closeJob(null, "job-timeout");
+      }, JOB_WATCHDOG_MS);
+      Promise.resolve()
+        .then(() => loadTile(job.z, job.x, job.y))
+        .then(
+          v => closeJob(v, v != null ? "ok" :
+            (tileMiss.has(tileKey(job.z, job.x, job.y)) ? "failed" : "skip")),
+          e => closeJob(null, (e && e.code) || "error")
+        );
     }
   }
   /* 屏内 bbox：mul=屏倍数，extra=额外余量 */
@@ -927,13 +1008,27 @@ window.Terrain3D = (function () {
         patch.missing = null; // 触发本次重建，重建后按新 bytesMap 重算 missing
       }
     }
+    if (lastFailedViewportKey === key && now - lastFailedAt < 5000) return;
     if (lodBusyKey === key) return;
+
+    const buildId = ++buildSeq;
+    const viewportKey = key;
+    activeBuildId = buildId;
+    activeViewportKey = viewportKey;
+    lastFailedViewportKey = "";
+    // 取消旧 build 尚未入网的队列项，保留无 buildId 的预取项。
+    tileQueue = tileQueue.filter(job => !job.buildId || job.buildId === buildId);
     lodBusyKey = key;
+
     const bytesMap = new Map();
-    let pending = 0;
-    const sess = loadSess = { key: key, need: needAll.length, done: 0, built: false, full: false, provisional: false };
-    const markDone = () => { if (loadSess === sess) sess.done = Math.min(sess.need, sess.done + 1); };
-    const allKeys = [];
+    const sess = loadSess = {
+      id: buildId, key, viewportKey, need: 0, done: 0,
+      built: false, full: false, provisional: false,
+      failed: false, failedCount: 0, stage: "queued",
+      remaining: new Set()
+    };
+    const seenKeys = new Set();
+    const ownKeys = g.need.map(([x, y]) => tileKey(want, x, y));
     const buildStart = performance.now();
     const coreCount = Math.min(needAll.length, 6); // V17：核心≈中央6张 z8
     let coreBuilt = false;
@@ -942,26 +1037,95 @@ window.Terrain3D = (function () {
     const isSlow = () => rttEMA > 700 || (performance.now() - buildStart > 1500);
     // interim：核心就绪即建可用 patch，但【不释放 lodBusyKey】（同 key 单飞，杜绝并发新 build 把 stage 锁死）
     // final：全部 settled 才建 full，置 sess.full，并释放 lodBusyKey
-    const doBuild = (final) => {
-      if (loadSess !== sess) return;
-      buildPatch(want, g.need, bytesMap, g.region, performance.now(), key);
-      if (patch) { patch.missing = allKeys.filter(k => !tileCache.has(k) && !tileMiss.has(k)); patchMissingCount = patch.missing.length; } else { patchMissingCount = 0; }
-      if (final) { sess.built = true; sess.full = true; sess.provisional = false; lodBusyKey = null; }
-      else { sess.built = true; sess.provisional = isSlow(); }
+    const doBuild = final => {
+      if (!isLiveSession(sess)) return;
+      if (final && sess.remaining.size) return;
+      const built = buildPatch(want, g.need, bytesMap, g.region, performance.now(), key);
+      const missingKeys = ownKeys.filter(k => !bytesMap.has(k));
+      if (built && patch) patch.missing = missingKeys;
+      patchMissingCount = missingKeys.length;
+
+      if (!final) {
+        if (built) {
+          sess.built = true;
+          sess.provisional = isSlow();
+          sess.stage = sess.provisional ? "provisional" : "core";
+        } else {
+          sess.stage = "core";
+        }
+        return;
+      }
+
+      const fineReady = !!built && patchFine >= 0.999;
+      sess.built = !!built;
+      sess.full = fineReady;
+      sess.provisional = false;
+      sess.failed = !fineReady;
+      sess.stage = fineReady ? "full" : "fallback";
+      if (!fineReady) {
+        lastFailedViewportKey = key;
+        lastFailedAt = performance.now();
+      }
+      // 只有当前 build 完成或明确失败时才释放 busy 锁。
+      lodBusyKey = null;
     };
-    const maybeCore = () => { if (coreBuilt || loadSess !== sess) return; const thr = isSlow() ? Math.min(2, sess.need) : coreCount; if (sess.done >= thr && pending > 0) { coreBuilt = true; doBuild(false); } };
+
+    const maybeCore = () => {
+      if (coreBuilt || !isLiveSession(sess)) return;
+      const thr = isSlow() ? Math.min(2, sess.need) : coreCount;
+      if (sess.done >= thr && sess.remaining.size > 0) {
+        coreBuilt = true;
+        doBuild(false);
+      }
+    };
+
+    const settle = (k, v, status) => {
+      // 旧 build 的回调到这里直接作废。
+      if (!isLiveSession(sess) || !sess.remaining.has(k)) return;
+      sess.remaining.delete(k);
+      if (v) bytesMap.set(k, v);
+      sess.done = Math.min(sess.need, sess.done + 1);
+      if (status !== "ok" && status !== "cache" && status !== "skip") {
+        sess.failedCount++;
+      }
+      if (sess.remaining.size === 0) doBuild(true);
+      else maybeCore();
+    };
+
     needAll.forEach(t => {
       const zz = t[2] || want, x = t[0], y = t[1];
-      const k = tileKey(zz, x, y); allKeys.push(k);
-      if (tileCache.has(k)) { bytesMap.set(k, tileCache.get(k)); markDone(); return; }
-      pending++;
-      tileQueue.push({ z: zz, x, y,
-        ok: v => { bytesMap.set(k, v); markDone(); maybeCore(); if (--pending === 0) doBuild(true); },
-        err: () => { markDone(); maybeCore(); if (--pending === 0) doBuild(true); } });
+      const k = tileKey(zz, x, y);
+      if (seenKeys.has(k)) return;
+      seenKeys.add(k);
+      sess.need++;
+
+      if (tileCache.has(k)) {
+        bytesMap.set(k, tileCache.get(k));
+        sess.done++;
+        return;
+      }
+
+      // 已确认失败的瓦片是终态，不能再次占用 remaining。
+      if (tileMiss.has(k)) {
+        sess.done++;
+        sess.failedCount++;
+        return;
+      }
+
+      sess.remaining.add(k);
+      tileQueue.push({
+        buildId, z: zz, x, y,
+        finish: (v, status) => settle(k, v, status)
+      });
     });
+
     pump();
-    if (pending === 0) { coreBuilt = true; doBuild(true); }   // V17 快网特判：直接 full，不先锁 core
-    else { maybeCore(); }                                       // 有在途：核心若已够则建 interim
+    if (sess.remaining.size === 0) {
+      coreBuilt = true;
+      doBuild(true); // 快网或全缓存路径直接 full
+    } else {
+      maybeCore();
+    }
   }
   /* 细高程/残差采样：跨瓦片自然连续（边缘像素同源），梯度跨邻瓦片取 +1 texel
      v29：本级瓦片缺失时降父级（z10→z9），覆盖区外保持 z9 精度而非粗高程 */
@@ -994,7 +1158,7 @@ window.Terrain3D = (function () {
     const gw = Math.round((region[2] - region[0]) / step) + 1;
     const gh = Math.round((region[3] - region[1]) / step) + 1;
     const verts = gw * gh;
-    if (verts > (useU32 ? MAXV : 60000) || (verts > 65535 && !useU32)) return; // gridFor 已收口，双保险
+    if (verts > (useU32 ? MAXV : 60000) || (verts > 65535 && !useU32)) return false; // gridFor 已收口，双保险
     // v26 任务3：缺瓦过多则宁可不画补丁，也不拿 z6 冒充 z9
     // v29：父级瓦片兜底不计缺；z10 全缺（覆盖区外）直接放弃本级，下一帧降 z9
     let miss = 0, hasOwn = false;
@@ -1003,11 +1167,11 @@ window.Terrain3D = (function () {
       if (z > 6 && bytesMap.get(tileKey(z - 1, x >> 1, y >> 1))) return;
       miss++;
     });
-    if (z > 6 && !hasOwn) { console.warn("[terrain3d] level", z, "uncovered here, downgrade"); return; }
+    if (z > 6 && !hasOwn) { console.warn("[terrain3d] level", z, "uncovered here, downgrade"); return false; }
     if (need.length && miss / need.length > MISS_RATIO) {
       if (patch && !patch.fadeOut) patch.fadeOut = now;
       console.warn("[terrain3d] patch skipped:", miss + "/" + need.length, "tiles missing, level", z);
-      return;
+      return false;
     }
     const fine = makeFineSampler(z, bytesMap);
     const data = new Float32Array(verts * 4);
@@ -1097,6 +1261,7 @@ window.Terrain3D = (function () {
     patch = { buf, ib, tex, n: idx.length, u32, gw, gh, region, t0: now, fadeOut: 0, z, relief: prange,
               key: key || (z + ":" + need.map(t => t.join(",")).join(";")) };
     notifyTileProgress(); // v58：补丁生成后再唤醒一次，继续评估更高 LOD
+    return true;
   }
   function delPatch(p) { gl.deleteBuffer(p.buf); gl.deleteBuffer(p.ib); gl.deleteTexture(p.tex); }
   function drawOne(p, alpha, masked) {
@@ -1330,9 +1495,14 @@ window.Terrain3D = (function () {
     canvas.dataset.tiles = String(tileLoaded);
     canvas.dataset.ready = ready ? "1" : "0"; // v30：首帧竞态观测（0=DEM 仍在异步解码）
     canvas.dataset.patchfine = on ? patchFine.toFixed(2) : "0";
-    canvas.dataset.patchstage = loadSess.full ? "full" : (loadSess.provisional ? "provisional" : (patch ? "core" : "base")); // V19
+    const stage = loadSess.stage || (loadSess.full ? "full" : (loadSess.provisional ? "provisional" : (patch ? "core" : "base")));
+    canvas.dataset.buildid = String(loadSess.id || 0);
+    canvas.dataset.viewportkey = String(loadSess.viewportKey || "");
+    canvas.dataset.patchstage = stage;
+    canvas.dataset.stage = stage;
     canvas.dataset.patchmissing = String(patchMissingCount);
     canvas.dataset.stagedone = String(loadSess.done); canvas.dataset.stageneed = String(loadSess.need); // V19 diag
+    canvas.dataset.remaining = String(loadSess.remaining ? loadSess.remaining.size : 0);
     // A：独立线性加载进度——以本补丁会话 need/done 为准，瓦片获取 0→85%，构建后随 patchFine 淡入 85→100%；单调不减；加载态不回退 1
     {
       const s = loadSess;
@@ -1357,7 +1527,7 @@ window.Terrain3D = (function () {
       canvas.dataset.loadpct = String(pct);
       canvas.dataset.loaddone = String(needNow ? doneNow : 0);
       canvas.dataset.loadneed = String(needNow);
-      canvas.dataset.patchready = (pct >= 100) ? "1" : "0";
+      canvas.dataset.patchready = (loadSess.full && pct >= 100) ? "1" : "0";
       updateDiag(pct, needNow);
     }
     canvas.dataset.hi = hiMix > 0.5 ? "on" : (hiReady ? "fade" : "off"); // v33 任务2 观测
@@ -1384,13 +1554,19 @@ window.Terrain3D = (function () {
     _diagT = now;
     const ms = tileMs.slice().sort((a, b) => a - b); const pc = q => ms.length ? ms[Math.min(ms.length - 1, Math.floor(q * ms.length))] : 0;
     const hit = tileCache.size; const errAge = lastErr.at ? Math.round((now - lastErr.at) / 1000) + "s前" : "无";
+    const recent = tileTrace.slice(-6).map(t => t.key + " " + t.status + " " + t.ms + "ms").join("\n");
     _diagEl.textContent =
+      "build " + (loadSess.id || 0) + " | stage " + (loadSess.stage || "base") + "\n" +
+      "viewport " + String(loadSess.viewportKey || "").slice(0, 96) + "\n" +
+      "remaining " + (loadSess.remaining ? loadSess.remaining.size : 0) +
+        " | failed " + (loadSess.failedCount || 0) + "\n" +
       "tileQueue " + tileQueue.length + " | active " + tileActive + "\n" +
       "need " + need + " done " + (loadSess.done) + " | loadpct " + pct + "%\n" +
       "lod " + lodLevel + " | patchFine " + patchFine.toFixed(2) + " rdy " + (pct >= 100 ? 1 : 0) + "\n" +
       "tilesLoaded " + tileLoaded + " cache " + hit + "/" + cacheLimit() + " miss " + tileMiss.size + "\n" +
       "RTT p50 " + Math.round(pc(0.5)) + "ms p90 " + Math.round(pc(0.9)) + "ms\n" +
-      "lastErr " + (lastErr.code || "无") + (lastErr.at ? " (" + errAge + ")" : "");
+      "lastErr " + (lastErr.code || "无") + (lastErr.at ? " (" + errAge + ")" : "") +
+      "\nrecent\n" + (recent || "无");
   }
   function render() {
     if (!gl) return;
