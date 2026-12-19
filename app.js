@@ -31,6 +31,7 @@ function entityYears(e) {
 /* ── 全局状态与 hash 路由 ── */
 const state = { view: "graph", focusId: null, focusYear: null, start: -600, end: -100 };
 let hashLock = false;
+let hashSuppress = false; // P2-3: select(push:true) 时，抑制 setWindow→renderRoam 的 replaceState，避免覆盖上一条历史
 /* hash 深链：#/entity/p12?view=roam&start=..&end=.. ；兼容旧版 #view=..&focus=.. */
 function buildHash() {
   const q = [];
@@ -40,9 +41,13 @@ function buildHash() {
   return state.focusId ? "#/entity/" + state.focusId + qs : "#/view/" + state.view + qs;
 }
 function updateHash(push) {
+  if (hashSuppress && !push) return;
   const h = buildHash();
   if (push) {
-    if (location.hash !== h) location.hash = h; // 产生历史条目，支持前进/后退
+    // P2-3：select() 里 setWindow→renderRoam 已 replaceState 为同一 hash；若仍用
+    // location.hash 赋值会因 hash 相同而不新增条目。显式 pushState，保证每次
+    // 用户叙事点击都恰好产生一条历史记录（popstate/hashchange 由浏览器回退触发）。
+    history.pushState(null, "", h);
   } else {
     history.replaceState(null, "", h);
   }
@@ -80,12 +85,23 @@ function applyHash(h) {
   }
   switchView(h.view, false);
   if (h.focusId) {
-    select(h.focusId, { drawer: false, moveTime: false, push: false });
-    if (h.view === "graph") centerOn(h.focusId);
+    if (h.view === "roam") restoreRoamNarrative(h.focusId);
+    else {
+      select(h.focusId, { drawer: false, moveTime: false, push: false });
+      centerOn(h.focusId);
+    }
   } else {
     state.focusId = null;
     updateMarkerHighlight();
     updateFocusCursor();
+    const ring = $("focus-ring");
+    if (ring) ring.classList.add("hidden");
+    state.relIds = [];
+    window.__ROAM_REL = [];
+    if (window.Roam3D && Roam3D.setRelHighlight) Roam3D.setRelHighlight([]);
+    if (drawer.classList.contains("open")) closeDrawer();
+    // switchView(h.view,false) 的 renderRoam 可能已用旧的 focusId 写入过 hash；清空后写回真实 hash。
+    updateHash(false);
     if (state.view === "graph") { visSet = visibleNodes(); drawGraph(); }
   }
 }
@@ -93,7 +109,9 @@ window.addEventListener("hashchange", () => {
   if (hashLock) return;
   const h = parseHash();
   // 与当前状态一致（多为程序化 push 的回声）则跳过，避免重复应用
-  const sameWindow = h.start == null || (h.start === state.start && h.end === state.end);
+  const sameWindow = h.start == null
+    ? (h.view !== "roam" || state.view !== "roam")
+    : (h.start === state.start && h.end === state.end);
   if (h.focusId === state.focusId && h.view === state.view && sameWindow) return;
   hashLock = true;
   applyHash(h);
@@ -131,7 +149,12 @@ function select(id, opts = {}) {
   if (y != null && opts.moveTime !== false) {
     // A. 焦点年唯一来源：选中实体即以该年平移时间窗（保持当前窗宽），使 中点=选中年=卡片焦点年
     const s = +tStart.value, en = +tEnd.value, w = Math.max(20, en - s);
-    setWindow(y - w / 2, y + w / 2, true);
+    // P2-3：用户主动选择（push!==false）时，先不让 setWindow→renderRoam 的
+    // replaceState 改写当前历史项；稍后 updateHash(true) 会新增完整条目。
+    const wantPush = opts.push !== false;
+    if (wantPush) hashSuppress = true;
+    try { setWindow(y - w / 2, y + w / 2, true); }
+    finally { if (wantPush) hashSuppress = false; }
   }
   // P2：事件/人物选中后，沿“年份 → 朝代 → 地形位置”链路聚焦
   if (state.view === "roam" &&
@@ -182,6 +205,25 @@ function openRoamNarrative(id, source) {
     push: wasRoam
   });
   openDetail(id);
+}
+function restoreRoamNarrative(id) {
+  const e = BY_ID[id];
+  if (!e) return;
+  // 历史回退只替换当前状态，不新增历史项。
+  select(id, { source: "history", depth: 1, moveTime: false, push: false });
+  openDetail(id);
+  if (e.lng == null || e.lat == null || !window.Roam3D || typeof Roam3D.focusEntity !== "function") return;
+  let tries = 0;
+  const restoreCamera = () => {
+    if (state.view !== "roam" || state.focusId !== id || tries++ > 20) return;
+    if (Roam3D.active) {
+      try { Roam3D.focusEntity(id); }
+      catch (err) { console.warn("[app] history camera restore failed", err); }
+      return;
+    }
+    setTimeout(restoreCamera, 100);
+  };
+  restoreCamera();
 }
 function clearSelect() {
   state.focusId = null;
@@ -336,6 +378,8 @@ const tabs = $("tabs");
 function switchView(name, push) {
   if (state.view === "roam" && name !== "roam") stopPlay();
   state.view = name;
+  // 先建立用户主动切换产生的历史项，避免 renderRoam 的 replaceState 覆盖旧项。
+  if (push) updateHash(true);
   tabs.querySelectorAll(".tab").forEach(b => {
     const on = b.dataset.view === name;
     b.classList.toggle("active", on);
@@ -344,7 +388,7 @@ function switchView(name, push) {
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
   if (name === "graph") { visSet = visibleNodes(); resizeGraph(); drawGraph(); }
   if (name === "roam") { loadTerritories(); if (window.Roam3D) { Roam3D.ensure(); Roam3D.kick(); } renderRoam(true); requestAnimationFrame(buildEventRow); }
-  updateHash(push);
+  if (!push) updateHash(false);
 }
 tabs.addEventListener("click", e => {
   const b = e.target.closest(".tab");

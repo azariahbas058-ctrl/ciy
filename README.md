@@ -254,3 +254,9 @@ fonts/          霞鹜文楷子集（SIL OFL）
 - Added `openRoamNarrative(id, source)` after `select()`: if the app is not in roam view it first calls `switchView("roam", true)`, then `select({depth:1,moveTime:true})`, then `openDetail(id)` — so graph-drawer relations also enter the full narrative chain.
 - Drawer relation items (`.d-rel`) and right-side roam list items (`.roam-item`) now call `openRoamNarrative`; both click and Enter/Space are handled (Space prevented from scrolling). The old list's direct `focusEntity` call is replaced by the unified `select()` path.
 - Verified: from roam list and from graph drawer, selecting a related person/event sets window midpoint to its year, switches HUD/dynasty/capital, moves terrain camera, shows focus ring, keeps drawer open, updates relation highlight; Enter/Space supported; normal QA 56/56.
+
+### V22.8 (2026-12-20) - narrative browser Back chain (ChatGPT P2-3; app v76)
+- `switchView(name, push)` now writes the new history entry up front when `push` is true, then renders, so `renderRoam()`'s replaceState no longer overwrites the previous entry. Plain time-axis input and other internal replaces still do not add history entries.
+- `applyHash(h)` now calls new `restoreRoamNarrative(id)` when `h.view === "roam"`: it re-selects the entity without moving time (`push:false`), opens its drawer, and restores the camera via `Roam3D.focusEntity(id)` when available (with a bounded retry while WebGL is becoming active). Clearing focus hides the ring and relation highlights.
+- `sameWindow` no longer treats `h.start == null` as matching a roam window, so returning from roam to a hash without a window restores correctly.
+- Verified: 孝文帝改革 → 北魏孝文帝 → 孝文帝改革 → browser Back restores each entity, window, dynasty, camera, focus ring and drawer; history grows one entry per user narrative click; normal QA 56/56.
