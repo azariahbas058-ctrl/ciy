@@ -152,4 +152,5 @@ fonts/          霞鹜文楷子集（SIL OFL）
 - 桌面：选中实体后“关联”列表会让左下联动卡变高；地形面板改为运行时按卡片顶边动态让位（`fitRoamPanels`），初始 380px / 选中态 281px，面板底与卡片顶保持 8px 间距，0 交叠。
 - 手机：修复 `.link-card` 同时继承 `top:6px` 与桌面 `bottom:40px` 导致卡片被拉成 42vh 的问题（`bottom:auto`）；卡片恢复约 58px，图例隐藏；工具条改为单行横向滚动、控件不竖排；地形面板展开 `max-height:calc(100% - 185px)` 留出底部疆域条。
 - 地形成片同口径复测：V50 关中 `mean 120.7 / std 45.2 / dark<40 1.8% / bright>215 0.2%`；本版约为 `mean 134 / std 41 / dark 3.3% / bright 0.04%`，亮部过曝与暗块/竖纹受控。
-- 缓存：`style v69 / app v67 / roam v67 / terrain v60`；页内仍为 V55 综合版 · 2026-12-19。
+- 缓存：`style v69 / app v67 / roam v67 / terrain v61`；页内仍为 V55 综合版 · 2026-12-19。
+- 修复 `onReady` 竞态：若 DEM/细节图在回调赋值前已解码完成，setter 立即执行回调收起 SVG 回退，避免 GitHub Pages 上 3D 地形被平面 SVG 盖住（表现为只有青色平面与河流）。

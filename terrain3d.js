@@ -1447,7 +1447,7 @@ window.Terrain3D = (function () {
     prefetchAhead() { prefetchT = 0; prefetchNeighbours(Math.min(10, lodLevel), performance.now()); },
     get tileCount() { return tileLoaded; },
     get patchFineRatio() { return patchFine; },
-    set onReady(fn) { onReady = fn; },
+    set onReady(fn) { onReady = fn; if (ready && fn) fn(); }, // 竞态：DEM/细节图在回调赋值前已解码完时立刻执行（否则 SVG 回退层会盖住 3D 地形）
     set onTileProgress(fn) { onTileProgress = fn; },
     program, matMul, matInvert, HSCALE, RIVERS, RIVER_NAMES, LAKES,
     get shadeTex() { return shadeTex; },
