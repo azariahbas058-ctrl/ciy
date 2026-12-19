@@ -100,6 +100,8 @@ function applyHash(h) {
     window.__ROAM_REL = [];
     if (window.Roam3D && Roam3D.setRelHighlight) Roam3D.setRelHighlight([]);
     if (drawer.classList.contains("open")) closeDrawer();
+    if (typeof markRelationUI === "function") markRelationUI();
+    if (state.view === "roam" && typeof updateLinkCard === "function") updateLinkCard();
     // switchView(h.view,false) 的 renderRoam 可能已用旧的 focusId 写入过 hash；清空后写回真实 hash。
     updateHash(false);
     if (state.view === "graph") { visSet = visibleNodes(); drawGraph(); }
@@ -252,6 +254,25 @@ function updateMarkerHighlight() {
 }
 function markRelationUI() {
   const ids = new Set(state.relIds || []);
+  const origin = state.focusId && BY_ID[state.focusId];
+  const list = document.getElementById("roam-list");
+  const eventsHost = document.getElementById("roam-events");
+  let pathHint = document.getElementById("rel-path-hint");
+  if (list && eventsHost) {
+    if (!pathHint) {
+      pathHint = document.createElement("div");
+      pathHint.id = "rel-path-hint";
+      pathHint.className = "rel-path-hint";
+      pathHint.setAttribute("role", "status");
+      list.insertBefore(pathHint, eventsHost);
+    }
+    const targets = [...ids].map(id => BY_ID[id]).filter(Boolean);
+    const visible = !!origin && targets.length > 0;
+    pathHint.textContent = visible
+      ? `路径：${origin.name} → ${targets.map(x => x.name).join("、")}`
+      : "";
+    pathHint.classList.toggle("hidden", !visible);
+  }
   // 右列表命中行：.rel-hit + 小“关联”badge（不改点击/抽屉）
   document.querySelectorAll("#roam-events .roam-item").forEach(el => {
     const hit = ids.has(el.dataset.id);
@@ -259,6 +280,11 @@ function markRelationUI() {
     let b = el.querySelector(".rel-badge");
     if (hit && !b) { b = document.createElement("span"); b.className = "rel-badge"; b.textContent = "关联"; el.appendChild(b); }
     else if (!hit && b) b.remove();
+    if (hit && b) {
+      b.title = origin && BY_ID[el.dataset.id]
+        ? `${origin.name} → ${BY_ID[el.dataset.id].name}`
+        : "关联";
+    }
   });
   // 时间轴关系细标（最多4）
   let layer = document.getElementById("rel-ticks");
@@ -268,7 +294,7 @@ function markRelationUI() {
     layer = document.createElement("div"); layer.id = "rel-ticks"; layer.className = "rel-ticks"; layer.setAttribute("aria-hidden", "true");
     [...ids].slice(0, 4).forEach(oid => {
       const o = BY_ID[oid]; if (!o) return; const y = entityYearOf(o); if (y == null) return;
-      const t = document.createElement("span"); t.className = "rel-tick"; t.style.left = pct(y) + "%"; t.title = "关联：" + o.name;
+      const t = document.createElement("span"); t.className = "rel-tick"; t.style.left = pct(y) + "%"; t.title = origin ? `${origin.name} → ${o.name}` : "关联：" + o.name;
       layer.appendChild(t);
     });
     tl.appendChild(layer);
@@ -438,7 +464,11 @@ function openDetail(id) {
   const rels = ADJ[id].slice().sort((a, b) => (a.dir === "out" ? 0 : 1) - (b.dir === "out" ? 0 : 1));
   const relHtml = rels.map(a => {
     const o = BY_ID[a.other];
-    return `<div class="d-rel" data-id="${o.id}" role="button" tabindex="0">
+    const relLabel = a.dir === "out"
+      ? `${e.name} → ${o.name}${typeof a.r === "string" ? `：${a.r}` : ""}`
+      : `${o.name} → ${e.name}${typeof a.r === "string" ? `：${a.r}` : ""}`;
+    return `<div class="d-rel" data-id="${o.id}" role="button" tabindex="0"
+      aria-label="${esc(relLabel)}" title="${esc(relLabel)}">
       <span class="r-dir">${a.dir === "out" ? "→" : "←"}</span><span class="r-label">${esc(a.r)}</span>
       <span class="r-target" style="color:${TYPE_COLOR[o.type]}">${esc(o.name)}</span></div>`;
   }).join("");
@@ -449,7 +479,7 @@ function openDetail(id) {
     ${e.tags ? `<div class="d-tags">身份：${esc(e.tags.join(" / "))}</div>` : ""}
     <div class="d-desc">${esc(e.desc)}</div>
     ${e.note ? `<div class="d-note">⚠ ${esc(e.note)}${e.source ? "（来源：" + esc(e.source) + "）" : ""}</div>` : ""}
-    <div class="d-rel-title">图谱关联（${rels.length}）</div>
+    <div class="d-rel-title">${esc(e.name)} → 图谱关联（${rels.length}）</div>
     ${relHtml || '<div class="roam-none">暂无关联</div>'}
     <div class="d-actions">
       <button id="d-focus">在图谱中定位</button>
@@ -1857,7 +1887,8 @@ function updateLinkCard() {
     if (fid && BY_ID[fid] && typeof ADJ !== "undefined" && ADJ[fid] && ADJ[fid].length) {
       const rels = ADJ[fid].slice(0, 4);
       const inWin = (oid) => { const o = BY_ID[oid]; if (!o) return false; const y = entityYearOf(o); return y != null && y >= s && y <= e; };
-      relBox.innerHTML = "<div class='lc-rel-t'>关联</div>" + rels.map(a => {
+      const relTitle = BY_ID[fid] ? `${esc(BY_ID[fid].name)} → 关联` : "关联";
+      relBox.innerHTML = `<div class='lc-rel-t'>${relTitle}</div>` + rels.map(a => {
         const o = BY_ID[a.other]; if (!o) return "";
         return `<button type="button" class="lc-rel-i" data-id="${o.id}" title="${esc(o.name)}">${esc(o.name)}${a.dir === "out" ? " →" : " ←"}${typeof a.r === "string" ? esc(a.r) : ""}</button>`;
       }).join("") + (rels.some(a => !inWin(a.other)) ? "<div class='lc-rel-off'>部分关联不在当前时间窗</div>" : "");

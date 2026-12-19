@@ -260,3 +260,10 @@ fonts/          霞鹜文楷子集（SIL OFL）
 - `applyHash(h)` now calls new `restoreRoamNarrative(id)` when `h.view === "roam"`: it re-selects the entity without moving time (`push:false`), opens its drawer, and restores the camera via `Roam3D.focusEntity(id)` when available (with a bounded retry while WebGL is becoming active). Clearing focus hides the ring and relation highlights.
 - `sameWindow` no longer treats `h.start == null` as matching a roam window, so returning from roam to a hash without a window restores correctly.
 - Verified: 孝文帝改革 → 北魏孝文帝 → 孝文帝改革 → browser Back restores each entity, window, dynasty, camera, focus ring and drawer; history grows one entry per user narrative click; normal QA 56/56.
+
+### V22.9 (2026-12-20) - lightweight relation-path hints (ChatGPT P2-4; app v77, style v76)
+- `markRelationUI()` now maintains a compact `#rel-path-hint` above the roam list (`路径：当前实体 → 关联实体、…`, at most 4 existing `state.relIds`), shown only when a focus entity with relations is selected; it hides on focus clear and when no-focus roam state is restored.
+- Relation badges and time-axis relation ticks use the same "current → related" wording in their title; the link card title becomes `当前实体 → 关联`, and the drawer title becomes `当前实体 → 图谱关联（n）`.
+- Drawer relation items gain `aria-label`/`title` with direction-aware wording (`out` uses `当前 → 关联：关系`; `in` uses `关联 → 当前：关系`), so incoming relations remain semantically correct.
+- Integration fixes: returning to a no-focus roam via Back now refreshes `markRelationUI()` and `updateLinkCard()`, hiding the path hint and clearing the stale left-card relation block; no layout/WebGL/router changes beyond the previous P2-3 rules.
+- Verified: 王羲之 → 兰亭雅集 shows hint/badge/tick/card/drawer labels; after clicking the relation and using Back twice the hint and left-card relations disappear in the no-focus state; history and normal QA unchanged (local/QW/GH 56/56).
