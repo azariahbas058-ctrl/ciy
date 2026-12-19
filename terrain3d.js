@@ -738,6 +738,8 @@ window.Terrain3D = (function () {
   // A：按“补丁构建会话”跟踪线性进度（用稳定 key 而非移动 camera.target；回调只更新本会话；done≤need；加载态不回退 1）
   let loadSess = { key: "", need: 0, done: 0, built: false };
   let loadProgMax = 0, loadProgKey = "";
+  let rttEMA = 0; // P0：滚动平均瓦片加载耗时(ms)，高则判定慢网 → 抑制预取
+  const tileMs = []; const lastErr = { code: "", at: 0 }; // P1 诊断：每瓦耗时样本 + 末次错误
   const tileKey = (z, x, y) => z + "/" + x + "/" + y;
   const cacheLimit = () => (MOBILE || SOFTWARE || Number(navigator.deviceMemory || 4) <= 2) ? 24 : MAX_TILES;
   /* v29：各级覆盖清单（tiles/{z}/index.json，与目录同步；扩区域后重新生成）。
@@ -756,10 +758,13 @@ window.Terrain3D = (function () {
   function fetchOnce(z, x, y) {
     return new Promise((res, rej) => {
       const img = new Image();
+      const _t = performance.now(); // P0：测真实网络耗时
       let done = false;
       const to = setTimeout(() => { if (done) return; done = true; rej({ code: "timeout" }); }, 9000);
       img.onload = () => {
         if (done) return; done = true; clearTimeout(to);
+        const ms = performance.now() - _t; rttEMA = rttEMA ? rttEMA * 0.7 + ms * 0.3 : ms;
+        tileMs.push(ms); if (tileMs.length > 60) tileMs.shift();
         const cv = document.createElement("canvas");
         cv.width = 256; cv.height = 256;
         const cx = cv.getContext("2d");
@@ -773,7 +778,7 @@ window.Terrain3D = (function () {
   function attemptOnce(z, x, y, n) {
     return fetchOnce(z, x, y).catch(err => {
       const cap = err.code === "404" ? 1 : RETRY.length - 1;
-      if (n >= cap) { tileMiss.add(tileKey(z, x, y)); console.warn("[terrain3d] tile miss", tileKey(z, x, y), err.code); return null; }
+      if (n >= cap) { tileMiss.add(tileKey(z, x, y)); lastErr.code = err.code; lastErr.at = performance.now(); console.warn("[terrain3d] tile miss", tileKey(z, x, y), err.code); return null; }
       return new Promise(r => setTimeout(r, RETRY[n])).then(() => attemptOnce(z, x, y, n + 1));
     });
   }
@@ -800,7 +805,7 @@ window.Terrain3D = (function () {
     return p;
   }
   function pump() {
-    while (tileActive < 6 && tileQueue.length) {
+    while (tileActive < 8 && tileQueue.length) { // P0：慢网下提高 need 并发 6→8
       const job = tileQueue.shift();
       tileActive++;
       loadTile(job.z, job.x, job.y).then(job.ok, job.err).then(() => { tileActive--; pump(); });
@@ -841,6 +846,7 @@ window.Terrain3D = (function () {
   function prefetchNeighbours(z, now) {
     // V14.3：当前补丁正在构建时绝不预取，保证 need 瓦片独占队列优先级（修复慢网 GH fresh 卡粗图）
     if (lodBusyKey) return;
+    if (rttEMA > 2500) return; // P0：高 RTT 慢网 → 暂缓邻域/更高级预取，先保 need 完整
     // F：机位签名变化才重置“已预取”集合；同一机位已预取过的瓦片不再重复入队，避免 LRU 淘汰后的预取风暴/503
     const csig = Math.round(camera.target[0]) + "," + Math.round(camera.target[2]) + "," + Math.round(camera.dist);
     if (csig !== prefetchCam) { prefetchCam = csig; prefetchSet.clear(); }
@@ -893,6 +899,19 @@ window.Terrain3D = (function () {
         const pk = (x >> 1) + "," + (y >> 1);
         if (!seen.has(pk)) { seen.add(pk); needAll.push([x >> 1, y >> 1, want - 1]); }
       });
+    }
+    // P0：核心优先——按离镜头中心的瓦片距离排序，细本级(want)先于父级、中心先于边缘；FIFO 下中央瓦先取
+    {
+      const csx = (clng - 60) / T_SPAN[want], csy = (55 - clat) / T_SPAN[want];
+      needAll.sort((a, b) => {
+        const fa = (a[2] || want) === want ? 0 : 1, fb = (b[2] || want) === want ? 0 : 1;
+        if (fa !== fb) return fa - fb;
+        const sa = T_SPAN[a[2] || want], sb = T_SPAN[b[2] || want];
+        const ax = (a[0] + 0.5) * sa - (clng - 60), ay = (a[1] + 0.5) * sa - (55 - clat);
+        const bx = (b[0] + 0.5) * sb - (clng - 60), by = (b[1] + 0.5) * sb - (55 - clat);
+        return (ax * ax + ay * ay) - (bx * bx + by * by);
+      });
+      void csx; void csy;
     }
     if (patch && patch.key === key) {
       if (patch.fadeOut) { patch.fadeOut = 0; patch.t0 = now; return; }
@@ -1335,6 +1354,27 @@ window.Terrain3D = (function () {
       lodLog = lodLevel;
       console.log("[lod]", lodLevel, on ? "patch" : "base", tileLoaded + " tiles");
     }
+    updateDiag(pct, needNow);
+  }
+  let _diagEl = null, _diagT = 0, _lastErrShown = 0;
+  function updateDiag(pct, need) {
+    if (!/[?&]diag=1/.test(location.search)) return;
+    const now = performance.now();
+    if (_diagEl) { if (now - _diagT < 250) return; } else {
+      _diagEl = document.createElement("pre"); _diagEl.id = "terrain-diag";
+      _diagEl.setAttribute("style", "position:fixed;left:8px;top:8px;z-index:9999;background:rgba(0,0,0,.82);color:#9fe08a;font:11px/1.4 monospace;padding:8px 10px;border-radius:8px;border:1px solid #355;max-width:280px;white-space:pre-wrap;pointer-events:none");
+      document.body.appendChild(_diagEl);
+    }
+    _diagT = now;
+    const ms = tileMs.slice().sort((a, b) => a - b); const pc = q => ms.length ? ms[Math.min(ms.length - 1, Math.floor(q * ms.length))] : 0;
+    const hit = tileCache.size; const errAge = lastErr.at ? Math.round((now - lastErr.at) / 1000) + "s前" : "无";
+    _diagEl.textContent =
+      "tileQueue " + tileQueue.length + " | active " + tileActive + "\n" +
+      "need " + need + " done " + (loadSess.done) + " | loadpct " + pct + "%\n" +
+      "lod " + lodLevel + " | patchFine " + patchFine.toFixed(2) + " rdy " + (pct >= 100 ? 1 : 0) + "\n" +
+      "tilesLoaded " + tileLoaded + " cache " + hit + "/" + cacheLimit() + " miss " + tileMiss.size + "\n" +
+      "RTT p50 " + Math.round(pc(0.5)) + "ms p90 " + Math.round(pc(0.9)) + "ms\n" +
+      "lastErr " + (lastErr.code || "无") + (lastErr.at ? " (" + errAge + ")" : "");
   }
   function render() {
     if (!gl) return;

@@ -176,3 +176,10 @@ fonts/          霞鹜文楷子集（SIL OFL）
 ### V14.3 (2026-12-19) - slow-net tile priority
 - terrain3d updateLOD: current patch need tiles now have absolute queue priority - prefetch is skipped while a patch is building (lodBusyKey guard) and only runs once the patch is settled; fixes GitHub Pages fresh (slow net) where z7 prefetch starved the 21 needed tiles (stuck loadpct 0 / coarse for 30-40s).
 - chip/loadpct must not drop to 0 while upgrading a same-key patch (progress preserved; patchready stays 1). terrain v65. B/C unchanged.
+
+
+### V15 (2026-12-19) - P0 cold-start (GH slow net), terrain66
+- concurrency 6->8; RTT-adaptive: rolling tile RTT, when high (>2500ms) skip neighbour/higher-level prefetch so need tiles get all bandwidth; prefetch already runs only after patch build completes (V14.3).
+- need tiles sorted core-first (want-level before parents, center before edge) so central detail arrives first under high latency; no fake data / no clarity reduction.
+- P1 diag: ?diag=1 shows tileQueue/active/need/done/loadpct/lod/patchFine/cache/miss/RTT p50+p90/lastErr (non-intrusive, off by default).
+- Two-stage core/edge progressive buildPatch intentionally NOT shipped this round (cannot validate GH cold path from here; risks QW std 47.9) - deferred, informed by ?diag data.
