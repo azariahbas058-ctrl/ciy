@@ -171,6 +171,18 @@ function select(id, opts = {}) {
   }
   updateHash(opts.push !== false);
 }
+function openRoamNarrative(id, source) {
+  if (!BY_ID[id]) return;
+  const wasRoam = state.view === "roam";
+  if (!wasRoam) switchView("roam", true);
+  select(id, {
+    source: source || "roam-link",
+    depth: 1,
+    moveTime: true,
+    push: wasRoam
+  });
+  openDetail(id);
+}
 function clearSelect() {
   state.focusId = null;
   state.focusYear = null;
@@ -401,8 +413,12 @@ function openDetail(id) {
       <button id="d-ask">问 AI</button>
     </div>`;
   $("drawer-body").querySelectorAll(".d-rel").forEach(el => {
-    el.addEventListener("click", () => { select(el.dataset.id, { source: "drawer", depth: 0 }); openDetail(el.dataset.id); });
-    el.addEventListener("keydown", ev => { if (ev.key === "Enter") { select(el.dataset.id, { source: "drawer", depth: 0 }); openDetail(el.dataset.id); } });
+    el.addEventListener("click", () => { openRoamNarrative(el.dataset.id, "drawer"); });
+    el.addEventListener("keydown", ev => {
+      if (ev.key !== "Enter" && ev.key !== " " && ev.key !== "Spacebar") return;
+      ev.preventDefault();
+      openRoamNarrative(el.dataset.id, "drawer");
+    });
   });
   $("d-focus").addEventListener("click", () => { closeDrawer(); focusNode(id); });
   $("d-roam").addEventListener("click", () => {
@@ -1749,9 +1765,13 @@ function renderRoam(force) {
         <div class="ri-desc">${esc(x.desc)}</div>
       </div>`).join("") : '<div class="roam-none">此时间窗口内暂无收录内容，试试拖动时间轴或跳转朝代。</div>';
     $("roam-events").querySelectorAll(".roam-item").forEach(el => {
-      const go = () => { select(el.dataset.id, { source: "roam", depth: 1 }); if (window.Roam3D && Roam3D.focusEntity) Roam3D.focusEntity(el.dataset.id); openDetail(el.dataset.id); };
+      const go = () => { openRoamNarrative(el.dataset.id, "roam-list"); };
       el.addEventListener("click", go);
-      el.addEventListener("keydown", ev => { if (ev.key === "Enter") go(); });
+      el.addEventListener("keydown", ev => {
+        if (ev.key !== "Enter" && ev.key !== " " && ev.key !== "Spacebar") return;
+        ev.preventDefault();
+        go();
+      });
     });
   }
   updateLinkCard();

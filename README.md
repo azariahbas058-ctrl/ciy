@@ -249,3 +249,8 @@ fonts/          霞鹜文楷子集（SIL OFL）
 - `select()` schedules `Roam3D.focusEntity(id)` in the next animation frame (only when view=roam, entity has coordinates, `moveTime !== false`, and `Roam3D.active`; stale/fallback states are skipped safely). No roam3d.js or terrain scheduling changes.
 - Relation highlight now prioritizes related persons before other links (all ADJ links, unique, first 4); `Roam3D.setRelHighlight` / `canvas.dataset.relcount` and right-side relation UI continue to use existing data.
 - Verified: selecting an event/person moves the window midpoint to its year, switches HUD/dynasty, moves the 3D camera target, shows the focus ring, updates relcount and capitals; fallback 2D still opens detail; normal QA 56/56.
+
+### V22.7 (2026-12-20) - unified narrative focus entry for drawer relations and roam list (ChatGPT P2-2; app v75)
+- Added `openRoamNarrative(id, source)` after `select()`: if the app is not in roam view it first calls `switchView("roam", true)`, then `select({depth:1,moveTime:true})`, then `openDetail(id)` — so graph-drawer relations also enter the full narrative chain.
+- Drawer relation items (`.d-rel`) and right-side roam list items (`.roam-item`) now call `openRoamNarrative`; both click and Enter/Space are handled (Space prevented from scrolling). The old list's direct `focusEntity` call is replaced by the unified `select()` path.
+- Verified: from roam list and from graph drawer, selecting a related person/event sets window midpoint to its year, switches HUD/dynasty/capital, moves terrain camera, shows focus ring, keeps drawer open, updates relation highlight; Enter/Space supported; normal QA 56/56.
