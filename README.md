@@ -207,3 +207,7 @@ fonts/          霞鹜文楷子集（SIL OFL）
 
 ### V21 (2026-12-19) - mobile roam-bar 3->2 rows, style74/app71
 - Mobile-only: hide standalone #roam-fullscreen/#immersive-btn in roam-bar and add 全屏/沉浸 entries inside the 更多 menu (forward to the real buttons). <=420 further compacts year-input/select/gaps. Result: bar height 118 -> ~79px (2 rows) at 375/390/412, card top 206 -> 166; desktop 1280 unchanged (buttons visible, 14 strip). No terrain/progress/relation changes.
+
+
+### V21.1 (2026-12-19) - <=350px roam-bar to 2 rows, style75/app72
+- Only @media(max-width:350px): hide standalone #time-reset-btn and expose it via the 更多 menu (#more-reset forwarding); tighter year-input/select/gaps/font. 320x568 roam-bar 115px(3 rows) -> ~76px(2 rows), card top 244 -> ~205. 360/375/390/412/768/1280 unchanged. No terrain/relation/progress change.

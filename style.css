@@ -842,3 +842,11 @@ body.projector .d-desc { font-size: 16px; }
   .roam-bar .play-btn { padding: 3px 9px; font-size: 11px; }
   .roam-bar .ghost-btn { padding: 3px 6px; font-size: 10px; }
 }
+@media(max-width:350px){ /* V21.1 仅极小屏：全时段并入"更多"，控件更紧 → 2 行 */
+  #time-reset-btn { display: none; }
+  .roam-bar { gap: 3px; padding: 2px 5px; }
+  .year-jump input { width: 58px; }
+  .roam-bar select { max-width: 90px; }
+  .roam-bar .play-btn { padding: 3px 7px; }
+  .roam-bar .ghost-btn { padding: 2px 5px; font-size: 9px; }
+}
