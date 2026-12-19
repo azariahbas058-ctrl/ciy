@@ -17,6 +17,7 @@ window.Roam3D = (function () {
   let cur = null, prev = null, ghost = null;
   let markers = [], markerBuf = null, markerProg = null;
   let capMarkers = [], capBuf = null; // V54：都城标记单独缓冲，绘制更大更亮
+  let relSet = new Set(), relBuf = null, relCount = 0; // V20：关系高亮（仅对已在画布的 marker 画青蓝光环）
   let scrProg = null, fanBuf = null, quadBuf = null, lineBuf = null;
   let fly = null, raf = null, dirty = true;
   let lastDraw = 0, frames = 0, watchdog = null, lastSync = null;
@@ -571,11 +572,28 @@ window.Roam3D = (function () {
     if (canvas) canvas.dataset.caps = String(capMarkers.length); // E：可核验并存都城数量
   }
   function drawMarkers() {
-    if (!markers.length && !capMarkers.length) return;
+    if (!markers.length && !capMarkers.length && !relSet.size) return;
     const gl = T.gl;
     gl.useProgram(markerProg);
     gl.uniformMatrix4fv(gl.getUniformLocation(markerProg, "uVP"), false, T.viewProj);
     const aPos = gl.getAttribLocation(markerProg, "aPos"), aCol = gl.getAttribLocation(markerProg, "aCol");
+    // V20：关系光环——仅给当前画布上、且属于本次关系集合的 marker，先铺一层更大青蓝 halo，再画正常小点覆盖，明显不遮挡
+    if (relSet.size) {
+      const rel = markers.filter(m => relSet.has(m.id));
+      relCount = rel.length;
+      if (rel.length) {
+        const data = new Float32Array(rel.length * 6);
+        rel.forEach((m, i) => data.set([m.x, m.y, m.z, 0.32, 0.72, 0.92], i * 6));
+        if (!relBuf) relBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, relBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+        gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 18 * Math.min(2, window.devicePixelRatio || 1));
+        gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 24, 0);
+        gl.enableVertexAttribArray(aCol); gl.vertexAttribPointer(aCol, 3, gl.FLOAT, false, 24, 12);
+        gl.drawArrays(gl.POINTS, 0, rel.length);
+      }
+    } else relCount = 0;
+    if (canvas) canvas.dataset.relcount = String(relCount);
     if (markers.length) {
       gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 8 * Math.min(2, window.devicePixelRatio || 1)); // v57 画质：提高标记可读性
       gl.bindBuffer(gl.ARRAY_BUFFER, markerBuf);
@@ -868,6 +886,7 @@ window.Roam3D = (function () {
     }
   }
 
+  function setRelHighlight(ids) { relSet = new Set(Array.isArray(ids) ? ids : []); kick(); } // V20
   function ensure() {
     if (inited || typeof TERRITORIES === "undefined") { kick(); return; } // 竞态修复：已初始化也要拉起循环
     canvas = document.getElementById("roam-gl");
@@ -946,7 +965,7 @@ window.Roam3D = (function () {
     kick();
   }
   return {
-    ensure, sync, resize, kick, focusEntity,
+    ensure, sync, resize, kick, focusEntity, setRelHighlight,
     get active() { return active; },
     onReady() { if (state.view === "roam") ensure(); },
     /* v30 任务1：永久兜底入口——加载 2s 仍无帧时由 app.js 调用一次 */

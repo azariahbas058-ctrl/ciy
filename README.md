@@ -199,3 +199,7 @@ fonts/          霞鹜文楷子集（SIL OFL）
 
 ### V19 (2026-12-19) - concurrent provisional (no z8 delay), terrain70
 - Fixes V18 lesson: provisional is CONCURRENT, not serial. need order unchanged (z8 center-first, parents appended); on slow net (rttEMA>700 or first batch >1.5s) an interim patch is built early from whatever real tiles returned (z8 center + real z7 parent/DEM fallback, no fake data), patchstage=provisional (pct<=60), chip 快速地形可用·细化 x%. z8 full continues in the same queue and converges to stage=full/pct100/pf1.00 exactly as V17 - provisional never blocks or delays full. Fast/QW net: rtt low -> core->full unchanged (verified local: fast base->core->full, slow base->provisional->full). terrain70, roam69, stageDone/stageNeed diag added.
+
+
+### V20 (2026-12-19) - lightweight relation highlight, app70/roam70/style72
+- Select an entity -> take up to 4 existing ADJ relations (no new edges/coords/requests). Roam3D.setRelHighlight draws a cyan halo ONLY on already-on-canvas markers (drawn under normal dots, non-occluding); relcount dataset. Right list rows in relation set get .rel-hit + a small badge; card relation block adds 部分关联不在当前时间窗 when applicable; timeline shows up to 4 thin .rel-tick marks. Clear/switch removes old highlights. V19 terrain/progress untouched.

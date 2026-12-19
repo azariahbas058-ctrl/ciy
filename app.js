@@ -136,6 +136,11 @@ function select(id, opts = {}) {
   updateMarkerHighlight();
   updateFocusCursor();
   if (state.view === "roam") updateLinkCard();
+  // V20：轻量关系高亮——取现有 ADJ 前 4 个关联对象，同步 3D 光环 / 右列表 / 时间轴；不新建数据
+  state.relIds = (typeof ADJ !== "undefined" && ADJ[id] ? ADJ[id].slice(0, 4).map(a => a.other).filter(o => BY_ID[o]) : []);
+  window.__ROAM_REL = state.relIds;
+  if (window.Roam3D && Roam3D.setRelHighlight) Roam3D.setRelHighlight(state.relIds);
+  markRelationUI();
   if (state.view === "graph") {
     visSet = visibleNodes();
     $("graph-empty").classList.toggle("hidden", visSet.size > 0);
@@ -150,6 +155,9 @@ function clearSelect() {
   updateMarkerHighlight();
   updateFocusCursor();
   if (state.view === "roam") updateLinkCard();
+  state.relIds = []; window.__ROAM_REL = [];
+  if (window.Roam3D && Roam3D.setRelHighlight) Roam3D.setRelHighlight([]);
+  markRelationUI();
   if (state.view === "graph") { visSet = visibleNodes(); drawGraph(); }
   updateHash(true);
 }
@@ -165,6 +173,30 @@ function updateMarkerHighlight() {
       m.shape.setAttribute("stroke-width", hot ? 2.5 : 1);
     }
   });
+}
+function markRelationUI() {
+  const ids = new Set(state.relIds || []);
+  // 右列表命中行：.rel-hit + 小“关联”badge（不改点击/抽屉）
+  document.querySelectorAll("#roam-events .roam-item").forEach(el => {
+    const hit = ids.has(el.dataset.id);
+    el.classList.toggle("rel-hit", hit);
+    let b = el.querySelector(".rel-badge");
+    if (hit && !b) { b = document.createElement("span"); b.className = "rel-badge"; b.textContent = "关联"; el.appendChild(b); }
+    else if (!hit && b) b.remove();
+  });
+  // 时间轴关系细标（最多4）
+  let layer = document.getElementById("rel-ticks");
+  if (layer) layer.remove();
+  const tl = document.getElementById("timeline");
+  if (tl && ids.size) {
+    layer = document.createElement("div"); layer.id = "rel-ticks"; layer.className = "rel-ticks"; layer.setAttribute("aria-hidden", "true");
+    [...ids].slice(0, 4).forEach(oid => {
+      const o = BY_ID[oid]; if (!o) return; const y = entityYearOf(o); if (y == null) return;
+      const t = document.createElement("span"); t.className = "rel-tick"; t.style.left = pct(y) + "%"; t.title = "关联：" + o.name;
+      layer.appendChild(t);
+    });
+    tl.appendChild(layer);
+  }
 }
 function updateFocusCursor() {
   const el = $("focus-cursor");
@@ -1683,6 +1715,7 @@ function renderRoam(force) {
     });
   }
   updateLinkCard();
+  markRelationUI();
   updateHash();
 }
 
@@ -1719,10 +1752,11 @@ function updateLinkCard() {
     const fid = state.focusId;
     if (fid && BY_ID[fid] && typeof ADJ !== "undefined" && ADJ[fid] && ADJ[fid].length) {
       const rels = ADJ[fid].slice(0, 4);
+      const inWin = (oid) => { const o = BY_ID[oid]; if (!o) return false; const y = entityYearOf(o); return y != null && y >= s && y <= e; };
       relBox.innerHTML = "<div class='lc-rel-t'>关联</div>" + rels.map(a => {
         const o = BY_ID[a.other]; if (!o) return "";
         return `<button type="button" class="lc-rel-i" data-id="${o.id}" title="${esc(o.name)}">${esc(o.name)}${a.dir === "out" ? " →" : " ←"}${typeof a.r === "string" ? esc(a.r) : ""}</button>`;
-      }).join("");
+      }).join("") + (rels.some(a => !inWin(a.other)) ? "<div class='lc-rel-off'>部分关联不在当前时间窗</div>" : "");
       relBox.querySelectorAll(".lc-rel-i").forEach(b => b.addEventListener("click", () => {
         select(b.dataset.id, { source: "roam", depth: 1 }); if (window.Roam3D && Roam3D.focusEntity) Roam3D.focusEntity(b.dataset.id); openDetail(b.dataset.id);
       }));
