@@ -1354,7 +1354,7 @@ window.Terrain3D = (function () {
       lodLog = lodLevel;
       console.log("[lod]", lodLevel, on ? "patch" : "base", tileLoaded + " tiles");
     }
-    updateDiag(pct, needNow);
+    updateDiag(pct, Number(canvas.dataset.loadneed) || 0);
   }
   let _diagEl = null, _diagT = 0, _lastErrShown = 0;
   function updateDiag(pct, need) {
