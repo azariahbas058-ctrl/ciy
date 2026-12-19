@@ -740,6 +740,7 @@ window.Terrain3D = (function () {
   let loadProgMax = 0, loadProgKey = "";
   let rttEMA = 0; // P0：滚动平均瓦片加载耗时(ms)，高则判定慢网 → 抑制预取
   const tileMs = []; const lastErr = { code: "", at: 0 }; // P1 诊断：每瓦耗时样本 + 末次错误
+  let patchMissingCount = 0; // V16：当前补丁未就绪瓦片数（>0 = 核心阶段，loadpct 封顶 85）
   const tileKey = (z, x, y) => z + "/" + x + "/" + y;
   const cacheLimit = () => (MOBILE || SOFTWARE || Number(navigator.deviceMemory || 4) <= 2) ? 24 : MAX_TILES;
   /* v29：各级覆盖清单（tiles/{z}/index.json，与目录同步；扩区域后重新生成）。
@@ -930,22 +931,19 @@ window.Terrain3D = (function () {
     lodBusyKey = key;
     const bytesMap = new Map();
     let pending = 0;
-    // A：以本次构建 key 为会话；done 只由本会话回调推进；cached 命中即时计入
     const sess = loadSess = { key: key, need: needAll.length, done: 0, built: false };
-    const markDone = () => { if (loadSess === sess) { sess.done++; if (sess.done > sess.need) sess.done = sess.need; } };
-    const missing = []; // 建补丁时未就绪的瓦片，后来到位则重建升级
-    const done = () => { lodBusyKey = null; sess.built = true; buildPatch(want, g.need, bytesMap, g.region, performance.now(), key); if (patch) patch.missing = missing; };
+    const markDone = () => { if (loadSess === sess) { sess.done = Math.min(sess.need, sess.done + 1); } };
+    const missing = [];
+    const done = () => { lodBusyKey = null; sess.built = true; buildPatch(want, g.need, bytesMap, g.region, performance.now(), key); if (patch) { patch.missing = missing; patchMissingCount = missing.filter(k => !tileCache.has(k) && !tileMiss.has(k)).length; } else { patchMissingCount = 0; } };
     needAll.forEach(t => {
       const zz = t[2] || want, x = t[0], y = t[1];
       const k = tileKey(zz, x, y);
       if (tileCache.has(k)) { bytesMap.set(k, tileCache.get(k)); markDone(); return; }
       missing.push(k);
       pending++;
-      tileQueue.push({
-        z: zz, x, y,
+      tileQueue.push({ z: zz, x, y,
         ok: v => { bytesMap.set(k, v); markDone(); if (--pending === 0) done(); },
-        err: () => { markDone(); if (--pending === 0) done(); }
-      });
+        err: () => { markDone(); if (--pending === 0) done(); } });
     });
     pump();
     if (pending === 0) done();
@@ -1317,6 +1315,8 @@ window.Terrain3D = (function () {
     canvas.dataset.tiles = String(tileLoaded);
     canvas.dataset.ready = ready ? "1" : "0"; // v30：首帧竞态观测（0=DEM 仍在异步解码）
     canvas.dataset.patchfine = on ? patchFine.toFixed(2) : "0";
+    canvas.dataset.patchstage = patch ? (patchMissingCount > 0 ? "core" : "full") : "base"; // V16
+    canvas.dataset.patchmissing = String(patchMissingCount);
     // A：独立线性加载进度——以本补丁会话 need/done 为准，瓦片获取 0→85%，构建后随 patchFine 淡入 85→100%；单调不减；加载态不回退 1
     {
       const s = loadSess;
@@ -1342,6 +1342,7 @@ window.Terrain3D = (function () {
       canvas.dataset.loaddone = String(needNow ? doneNow : 0);
       canvas.dataset.loadneed = String(needNow);
       canvas.dataset.patchready = (pct >= 100) ? "1" : "0";
+      updateDiag(pct, needNow);
     }
     canvas.dataset.hi = hiMix > 0.5 ? "on" : (hiReady ? "fade" : "off"); // v33 任务2 观测
     canvas.dataset.vmax = meshMaxY.toFixed(2) + "/" + patchMaxY.toFixed(2); // v34：base/patch 顶点最大 y
@@ -1354,7 +1355,6 @@ window.Terrain3D = (function () {
       lodLog = lodLevel;
       console.log("[lod]", lodLevel, on ? "patch" : "base", tileLoaded + " tiles");
     }
-    updateDiag(pct, Number(canvas.dataset.loadneed) || 0);
   }
   let _diagEl = null, _diagT = 0, _lastErrShown = 0;
   function updateDiag(pct, need) {

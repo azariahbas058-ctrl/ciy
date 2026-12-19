@@ -183,3 +183,7 @@ fonts/          霞鹜文楷子集（SIL OFL）
 - need tiles sorted core-first (want-level before parents, center before edge) so central detail arrives first under high latency; no fake data / no clarity reduction.
 - P1 diag: ?diag=1 shows tileQueue/active/need/done/loadpct/lod/patchFine/cache/miss/RTT p50+p90/lastErr (non-intrusive, off by default).
 - Two-stage core/edge progressive buildPatch intentionally NOT shipped this round (cannot validate GH cold path from here; risks QW std 47.9) - deferred, informed by ?diag data.
+
+
+### V16 (2026-12-19) - progressive patch attempt (reverted to stable)
+- Implemented core/edge two-stage buildPatch (build at coreCount, upgrade via missing). Local test showed FAST/QW net could stick at stage=core/pct<100 -> regressed the guaranteed converge, so reverted build to single-pass + missing-rebuild (V15.1 behaviour) which converges full/pf1.00/已就绪 on both fast and +0.15s-delay. Retained: concurrency8, RTT>2500ms skip-prefetch, core-first need sort, patchstage/patchmissing observation, ?diag=1 panel. terrain67/roam69. GH cold still needs a properly-isolated staged build validated on GH; deferred with ?diag data. QW std/pf/QA preserved.
