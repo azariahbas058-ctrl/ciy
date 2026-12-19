@@ -1701,10 +1701,11 @@ function updateLinkCard() {
   const persons = ENTITIES.filter(x => x.type === "person" && (x.birth != null || x.death != null) && (x.birth == null ? -9999 : x.birth) <= e && (x.death == null ? 9999 : x.death) >= s);
   const mid = Math.round((s + e) / 2);
   const d = dynastyOfApp(mid);
-  const rc = (typeof window !== "undefined" && window.__ROAM_CAPS) || { matched: [], unmatched: [] };
+  const rc = (typeof window !== "undefined") ? window.__ROAM_CAPS : null; // 3D 首次 sync 前为 undefined；不要过早把有坐标都城误报为“无坐标”
   let capTxt;
-  if (rc.matched.length) capTxt = rc.matched.join("、") + (rc.unmatched.length ? "；无坐标：" + rc.unmatched.join("、") : "");
-  else capTxt = d.capital ? (d.capital + "（无坐标）") : "无坐标";
+  if (rc && rc.matched.length) capTxt = rc.matched.join("、") + (rc.unmatched.length ? "；无坐标：" + rc.unmatched.join("、") : "");
+  else if (rc) capTxt = d.capital ? (d.capital + "（无坐标）") : "无坐标";
+  else capTxt = d.capital || "加载中…";
   $("lc-year").textContent = fmtYear(mid);
   $("lc-dyn").textContent = d.name;
   $("lc-cap").textContent = capTxt; $("lc-cap").title = capTxt;

@@ -154,3 +154,4 @@ fonts/          霞鹜文楷子集（SIL OFL）
 - 地形成片同口径复测（纯 canvas 中心裁剪）：V50 关中 `mean 120.7 / std 45.2 / dark<40 1.78% / bright>215 0.18%`；本版「唐→关中→静止15s」实测 `mean 140.4 / std 46.2 / dark<40 5.99% / bright>215 1.56%`（std 基本对齐，亮度约高 16%；亮部过曝由 V11 的 9.9% 收敛到 1.56%，无黑褐斑块/竖条纹/竖纹噪点）。
 - 缓存：`style v69 / app v67 / roam v67 / terrain v61`；页内仍为 V55 综合版 · 2026-12-19。
 - 修复 `onReady` 竞态：若 DEM/细节图在回调赋值前已解码完成，setter 立即执行回调，确保收起回退层、重新 sync 渲染与 `kick` 仍会执行，避免 GitHub Pages 上 3D 地形停在平面底色（表现为只有青色平面与河流；当时 `map-svg` 已 `display:none`，不是 SVG 遮挡）。
+- 修复首载瞬态误报：3D 首次 sync 前 `__ROAM_CAPS` 未就绪时不再提前给有坐标都城追加“（无坐标）”；加载完成后按真实 `matched/unmatched` 显示。缓存 `app v68`。
