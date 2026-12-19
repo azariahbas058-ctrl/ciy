@@ -243,3 +243,9 @@ fonts/          霞鹜文楷子集（SIL OFL）
 - No-frame auto fallback: after `T.ready`, if no successful frame arrives within ~4.5s, `startWatchdog()` calls `enterFallback("fallback-2d","no-frame-after-ready")`; DEM decoding time is excluded; a successful frame resets the timer. Three consecutive frame errors switch to `fallback-2d` with reason `render-errors` and do not surface uncaught errors.
 - Fallback SVG markers now use a shared `bindRoamSvgMarker(g,e)`: `role="button"`, `tabindex="0"`, `aria-label="人物/事件/地点/都城：name"`, and both Enter and Space activate selection + detail drawer; places use the “地点/都城” category. Rebuilt markers remain keyboard accessible.
 - Fault-injection acceptance (local): freeze `requestAnimationFrame` after load -> fallback within ~5s; override `Terrain3D.render` to throw 3 times -> fallback-2d with 0 pageerror; Tab focuses a marker and Enter/Space opens the detail drawer; normal WebGL path QA 56/56.
+
+### V22.6 (2026-12-20) - P2 narrative linkage first step (ChatGPT P2; app v74)
+- Selecting an event or person (with lng/lat) in roam now follows the full narrative chain: focus year -> time-window midpoint -> dynasty territory/HUD -> 3D terrain camera fly to the entity -> focus ring -> related-person highlight.
+- `select()` schedules `Roam3D.focusEntity(id)` in the next animation frame (only when view=roam, entity has coordinates, `moveTime !== false`, and `Roam3D.active`; stale/fallback states are skipped safely). No roam3d.js or terrain scheduling changes.
+- Relation highlight now prioritizes related persons before other links (all ADJ links, unique, first 4); `Roam3D.setRelHighlight` / `canvas.dataset.relcount` and right-side relation UI continue to use existing data.
+- Verified: selecting an event/person moves the window midpoint to its year, switches HUD/dynasty, moves the 3D camera target, shows the focus ring, updates relcount and capitals; fallback 2D still opens detail; normal QA 56/56.

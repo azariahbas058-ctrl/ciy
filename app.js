@@ -133,11 +133,33 @@ function select(id, opts = {}) {
     const s = +tStart.value, en = +tEnd.value, w = Math.max(20, en - s);
     setWindow(y - w / 2, y + w / 2, true);
   }
+  // P2：事件/人物选中后，沿“年份 → 朝代 → 地形位置”链路聚焦
+  if (state.view === "roam" &&
+      opts.moveTime !== false &&
+      e.lng != null && e.lat != null &&
+      window.Roam3D &&
+      typeof Roam3D.focusEntity === "function") {
+    const narrativeId = id;
+    requestAnimationFrame(() => {
+      if (state.view !== "roam" ||
+          state.focusId !== narrativeId ||
+          !Roam3D.active) return;
+      try {
+        Roam3D.focusEntity(narrativeId);
+      } catch (err) {
+        console.warn("[app] narrative focus failed", err);
+      }
+    });
+  }
   updateMarkerHighlight();
   updateFocusCursor();
   if (state.view === "roam") updateLinkCard();
-  // V20：轻量关系高亮——取现有 ADJ 前 4 个关联对象，同步 3D 光环 / 右列表 / 时间轴；不新建数据
-  state.relIds = (typeof ADJ !== "undefined" && ADJ[id] ? ADJ[id].slice(0, 4).map(a => a.other).filter(o => BY_ID[o]) : []);
+  // V20/P2：轻量关系高亮——取现有 ADJ 关联对象（优先人物），同步 3D 光环 / 右列表 / 时间轴；不新建数据
+  const relLinks = typeof ADJ !== "undefined" && ADJ[id]
+    ? ADJ[id].map(a => a.other).filter(o => BY_ID[o])
+    : [];
+  const relPeople = relLinks.filter(o => BY_ID[o].type === "person");
+  state.relIds = [...new Set([...relPeople, ...relLinks])].slice(0, 4);
   window.__ROAM_REL = state.relIds;
   if (window.Roam3D && Roam3D.setRelHighlight) Roam3D.setRelHighlight(state.relIds);
   markRelationUI();
