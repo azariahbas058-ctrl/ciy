@@ -615,8 +615,18 @@ window.Roam3D = (function () {
     if (!canvas || !canvas.parentElement) return;
     if (!chipEl) { chipEl = document.createElement("div"); chipEl.className = "load-chip"; chipEl.setAttribute("role", "status"); chipEl.setAttribute("aria-live", "polite"); canvas.parentElement.appendChild(chipEl); }
     const d = canvas.dataset;
-    if (d.patchready === "1") { chipEl.textContent = "地形细节已就绪"; chipEl.classList.add("done"); }
-    else if (d.patchstage === "provisional") { chipEl.textContent = "快速地形可用·细化 " + (d.loadpct || 0) + "%"; chipEl.classList.remove("done"); }
+    if (d.patchstage === "full" && d.patchready === "1") {
+      chipEl.textContent = "地形细节已就绪";
+      chipEl.classList.add("done");
+    }
+    else if (d.patchstage === "provisional") {
+      chipEl.textContent = "父级地形可用·细化加载中 " + (d.loadpct || 0) + "%";
+      chipEl.classList.remove("done");
+    }
+    else if (d.patchstage === "core") {
+      chipEl.textContent = "核心细化加载中 " + (d.loadpct || 0) + "%";
+      chipEl.classList.remove("done");
+    }
     else { chipEl.textContent = "地形细节载入中 " + (d.loadpct || 0) + "%"; chipEl.classList.remove("done"); }
   }
   function frame(ts) {

@@ -744,7 +744,7 @@ window.Terrain3D = (function () {
     failed: false, failedCount: 0, stage: "base",
     remaining: new Set()
   };
-  let loadProgMax = 0, loadProgKey = "";
+  let loadProgMax = 0, loadProgKey = "", loadProgId = 0;
   let rttEMA = 0; // P0：滚动平均瓦片加载耗时(ms)，高则判定慢网 → 抑制预取
   const tileMs = [];
   const tileTrace = [];
@@ -973,28 +973,29 @@ window.Terrain3D = (function () {
     if (!g) { lodLevel = patch ? patch.z : want - 1; return; } // v40：本级放不下（瓦片超 48）→ 标为实际在用级别，不谎报
     // V14.3：预取不在建补丁前进行（见 reuse 分支），避免慢网下 need 瓦片被挤到队尾
     const key = want + ":" + g.need.map(t => t.join(",")).join(";");
-    // v29：备父级瓦片（覆盖区外逐瓦降级到父级精度，而非整片粗高程）
-    const needAll = g.need.slice();
+    // V22：z7 父级优先入队，z8 need 同时并发。
+    const needAll = [];
+    const parentNeed = [];
     if (want > 6) {
-      const seen = new Set();
+      const parentSeen = new Set();
       g.need.forEach(([x, y]) => {
         const pk = (x >> 1) + "," + (y >> 1);
-        if (!seen.has(pk)) { seen.add(pk); needAll.push([x >> 1, y >> 1, want - 1]); }
+        if (!parentSeen.has(pk)) {
+          parentSeen.add(pk);
+          parentNeed.push([x >> 1, y >> 1]);
+        }
       });
     }
-    // P0：核心优先——按离镜头中心的瓦片距离排序，细本级(want)先于父级、中心先于边缘；FIFO 下中央瓦先取
-    {
-      const csx = (clng - 60) / T_SPAN[want], csy = (55 - clat) / T_SPAN[want];
-      needAll.sort((a, b) => {
-        const fa = (a[2] || want) === want ? 0 : 1, fb = (b[2] || want) === want ? 0 : 1;
-        if (fa !== fb) return fa - fb;
-        const sa = T_SPAN[a[2] || want], sb = T_SPAN[b[2] || want];
-        const ax = (a[0] + 0.5) * sa - (clng - 60), ay = (a[1] + 0.5) * sa - (55 - clat);
-        const bx = (b[0] + 0.5) * sb - (clng - 60), by = (b[1] + 0.5) * sb - (55 - clat);
-        return (ax * ax + ay * ay) - (bx * bx + by * by);
-      });
-      void csx; void csy;
-    }
+    const tileDistance = t => {
+      const z = t[2] || want;
+      const span = T_SPAN[z];
+      const dx = (t[0] + 0.5) * span - (clng - 60);
+      const dy = (t[1] + 0.5) * span - (55 - clat);
+      return dx * dx + dy * dy;
+    };
+    const ownSorted = g.need.slice().sort((a, b) => tileDistance(a) - tileDistance(b));
+    parentNeed.forEach(([x, y]) => needAll.push([x, y, want - 1]));
+    ownSorted.forEach(([x, y]) => needAll.push([x, y]));
     if (patch && patch.key === key) {
       if (patch.fadeOut) { patch.fadeOut = 0; patch.t0 = now; return; }
       // 同一批瓦片、区域漂移不大 → 不重建（省 CPU，避免拖动时抖动）
@@ -1029,31 +1030,49 @@ window.Terrain3D = (function () {
     };
     const seenKeys = new Set();
     const ownKeys = g.need.map(([x, y]) => tileKey(want, x, y));
+    const parentKeys = parentNeed.map(([x, y]) => tileKey(want - 1, x, y));
+    const coreKeys = ownSorted
+      .slice(0, Math.min(6, ownSorted.length))
+      .map(([x, y]) => tileKey(want, x, y));
     const buildStart = performance.now();
-    const coreCount = Math.min(needAll.length, 6); // V17：核心≈中央6张 z8
+    const coreCount = Math.min(coreKeys.length, 6); // z8 核心瓦片
     let coreBuilt = false;
+    let provisionalBuilt = false;
     // V19 并发式 provisional：慢网（首张/首批回包>1.5s 或 rttEMA>700）时，只要已有≥2张（含真实 z7 父级/DEM 降级）就提前建一版 provisional 可用 patch；
     // 但 z8 need 仍按原并发全部在途，full 到齐照常收敛，不因 provisional 延后/削减。快网 rtt 低 → 走 V17 core 路径。
     const isSlow = () => rttEMA > 700 || (performance.now() - buildStart > 1500);
     // interim：核心就绪即建可用 patch，但【不释放 lodBusyKey】（同 key 单飞，杜绝并发新 build 把 stage 锁死）
     // final：全部 settled 才建 full，置 sess.full，并释放 lodBusyKey
-    const doBuild = final => {
+    const doBuild = (final, provisional = false, allowCoarseGaps = false) => {
       if (!isLiveSession(sess)) return;
       if (final && sess.remaining.size) return;
-      const built = buildPatch(want, g.need, bytesMap, g.region, performance.now(), key);
+      const built = buildPatch(
+        want,
+        g.need,
+        bytesMap,
+        g.region,
+        performance.now(),
+        key,
+        allowCoarseGaps
+      );
       const missingKeys = ownKeys.filter(k => !bytesMap.has(k));
       if (built && patch) patch.missing = missingKeys;
       patchMissingCount = missingKeys.length;
 
       if (!final) {
-        if (built) {
-          sess.built = true;
-          sess.provisional = isSlow();
-          sess.stage = sess.provisional ? "provisional" : "core";
-        } else {
+        if (!built) {
           sess.stage = "core";
+          return false;
         }
-        return;
+        if (patch) patch.provisional = provisional;
+        sess.built = true;
+        sess.provisional = provisional;
+        sess.stage = provisional ? "provisional" : "core";
+        if (provisional) {
+          // 父级 provisional 不代表 z8 真细节完成。
+          patchFine = 0;
+        }
+        return true;
       }
 
       const fineReady = !!built && patchFine >= 0.999;
@@ -1062,20 +1081,53 @@ window.Terrain3D = (function () {
       sess.provisional = false;
       sess.failed = !fineReady;
       sess.stage = fineReady ? "full" : "fallback";
+      if (patch) patch.provisional = false;
       if (!fineReady) {
         lastFailedViewportKey = key;
         lastFailedAt = performance.now();
       }
       // 只有当前 build 完成或明确失败时才释放 busy 锁。
       lodBusyKey = null;
+      return fineReady;
+    };
+
+    const readyCount = keys => keys.reduce((n, k) => n + (bytesMap.has(k) ? 1 : 0), 0);
+    const parentReadyCount = () => readyCount(parentKeys);
+    const parentComplete = () =>
+      parentKeys.length > 0 && parentReadyCount() === parentKeys.length;
+    const slowParentWindow = () => {
+      const elapsed = performance.now() - buildStart;
+      const slowRtt = rttEMA > 1400;
+      const expired = elapsed > 6500 && parentReadyCount() >= Math.min(2, parentKeys.length);
+      return slowRtt || expired;
+    };
+
+    const maybeParent = () => {
+      if (!isLiveSession(sess) || provisionalBuilt || want !== 8) return;
+      if (!slowParentWindow()) return;
+
+      const ready = parentReadyCount();
+      const complete = parentComplete();
+      if (!complete && ready < Math.min(2, parentKeys.length)) return;
+
+      // complete 时完全使用 z7 父级兜底。
+      // 超时只有少量父级到位时，允许其余区域回退 DEM，仍明确标记 provisional。
+      const built = doBuild(false, true, !complete);
+      if (built) {
+        provisionalBuilt = true;
+        sess.provisional = true;
+        sess.stage = "provisional";
+      }
     };
 
     const maybeCore = () => {
       if (coreBuilt || !isLiveSession(sess)) return;
-      const thr = isSlow() ? Math.min(2, sess.need) : coreCount;
-      if (sess.done >= thr && sess.remaining.size > 0) {
-        coreBuilt = true;
-        doBuild(false);
+      const ownReady = readyCount(coreKeys);
+      const thr = isSlow() ? Math.min(2, coreCount) : coreCount;
+      if (ownReady >= thr && sess.remaining.size > 0) {
+        // 只有 buildPatch 真正成功后才锁 coreBuilt。
+        const built = doBuild(false, false, false);
+        if (built) coreBuilt = true;
       }
     };
 
@@ -1089,7 +1141,10 @@ window.Terrain3D = (function () {
         sess.failedCount++;
       }
       if (sess.remaining.size === 0) doBuild(true);
-      else maybeCore();
+      else {
+        maybeParent();
+        maybeCore();
+      }
     };
 
     needAll.forEach(t => {
@@ -1124,6 +1179,7 @@ window.Terrain3D = (function () {
       coreBuilt = true;
       doBuild(true); // 快网或全缓存路径直接 full
     } else {
+      maybeParent();
       maybeCore();
     }
   }
@@ -1153,7 +1209,7 @@ window.Terrain3D = (function () {
       return null;
     };
   }
-  function buildPatch(z, need, bytesMap, region, now, key) {
+  function buildPatch(z, need, bytesMap, region, now, key, allowCoarseGaps) {
     const step = T_STEP[z]; // v26：step 恒定，网格超限由 gridFor 缩区域解决
     const gw = Math.round((region[2] - region[0]) / step) + 1;
     const gh = Math.round((region[3] - region[1]) / step) + 1;
@@ -1167,11 +1223,17 @@ window.Terrain3D = (function () {
       if (z > 6 && bytesMap.get(tileKey(z - 1, x >> 1, y >> 1))) return;
       miss++;
     });
-    if (z > 6 && !hasOwn) { console.warn("[terrain3d] level", z, "uncovered here, downgrade"); return false; }
-    if (need.length && miss / need.length > MISS_RATIO) {
-      if (patch && !patch.fadeOut) patch.fadeOut = now;
-      console.warn("[terrain3d] patch skipped:", miss + "/" + need.length, "tiles missing, level", z);
+    if (z > 6 && !hasOwn && !allowCoarseGaps) {
+      console.warn("[terrain3d] level", z, "uncovered here, downgrade");
       return false;
+    }
+    if (need.length && miss / need.length > MISS_RATIO) {
+      if (!allowCoarseGaps) {
+        if (patch && !patch.fadeOut) patch.fadeOut = now;
+        console.warn("[terrain3d] patch skipped:", miss + "/" + need.length, "tiles missing, level", z);
+        return false;
+      }
+      console.warn("[terrain3d] provisional coarse gaps:", miss + "/" + need.length, "level", z);
     }
     const fine = makeFineSampler(z, bytesMap);
     const data = new Float32Array(verts * 4);
@@ -1515,7 +1577,11 @@ window.Terrain3D = (function () {
         pct = 100; // 概览无需细补丁
       } else {
         // 会话 key 变化：仅当上一段已到达 100（完成）时才重置为 0；同一次导航飞行中 LOD 步进保持进度单调不回退
-        if (s.key !== loadProgKey) { if (loadProgMax >= 100) loadProgMax = 0; loadProgKey = s.key; }
+        // 新 build 且上一 build 已经 100% 时才重置显示进度；同 build 内保持单调，新 build 不继承旧会话的 100%。
+        if (s.id !== loadProgId) {
+          if (!loadProgId || loadProgMax >= 100) loadProgMax = 0;
+          loadProgId = s.id;
+        }
         let frac;
         if (s.full) frac = (pfNow >= 0.999 || tileFrac >= 1) ? 1 : 0.85 + 0.15 * Math.min(1, Math.max(pfNow, tileFrac)); // full 完成
         else if (s.provisional) frac = tileFrac * 0.60; // V19 并发 provisional（慢网提前可用，封顶60，按 full 集合单调，不延后 full）
@@ -1527,7 +1593,8 @@ window.Terrain3D = (function () {
       canvas.dataset.loadpct = String(pct);
       canvas.dataset.loaddone = String(needNow ? doneNow : 0);
       canvas.dataset.loadneed = String(needNow);
-      canvas.dataset.patchready = (loadSess.full && pct >= 100) ? "1" : "0";
+      canvas.dataset.patchready =
+        (loadSess.stage === "full" && loadSess.full && pct >= 100) ? "1" : "0";
       updateDiag(pct, needNow);
     }
     canvas.dataset.hi = hiMix > 0.5 ? "on" : (hiReady ? "fade" : "off"); // v33 任务2 观测
