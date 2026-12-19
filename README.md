@@ -155,3 +155,19 @@ fonts/          霞鹜文楷子集（SIL OFL）
 - 缓存：`style v69 / app v67 / roam v67 / terrain v61`；页内仍为 V55 综合版 · 2026-12-19。
 - 修复 `onReady` 竞态：若 DEM/细节图在回调赋值前已解码完成，setter 立即执行回调，确保收起回退层、重新 sync 渲染与 `kick` 仍会执行，避免 GitHub Pages 上 3D 地形停在平面底色（表现为只有青色平面与河流；当时 `map-svg` 已 `display:none`，不是 SVG 遮挡）。
 - 修复首载瞬态误报：3D 首次 sync 前 `__ROAM_CAPS` 未就绪时不再提前给有坐标都城追加“（无坐标）”；加载完成后按真实 `matched/unmatched` 显示。缓存 `app v68`。
+
+### V14 开发轮（2026-12-19）
+- A 独立线性加载进度：terrain3d 暴露 dataset.loadpct(0–100 单调、换机位再单调到100)/loaddone/loadneed/patchready，保留 patchFine；新增轻量状态 chip（桌面顶部中间、手机“图层”右侧同行）“地形细节载入中 x%”→“地形细节已就绪”，不新增请求/预取。
+- B 事件锚点：改有界时间跨度锚定簇（不链式）+ 双泳道(i%2) + 按 rowW 自动 span；桌面≈41簇/最大8、手机≈20簇/最大14，2D 矩形重叠 0。
+- C 手机工具栏收敛：隐藏低频“导出窗口”，≤560 工具条换两行（roam-bar scrollWidth 375，无横向溢出）。
+- 缓存 app69/terrain62/style71/roam68；页内仍“V55 综合版”，SITE_UPDATED 2026-12-19；数据 199/259/79/14 不变。
+- QA：0 控制台 error / 0 失败请求；14 朝、焦点年中点一致、唐太宗选窗、无坐标平城、多都城、关联列表、A/B/D/E/F 旧断言均无回归。
+
+### V14.1（2026-12-19）— A 线性进度修复
+- 仅改 terrain3d.js：加载进度改为“补丁构建会话”驱动——以本会话 need/done 计瓦片进度(0→85%)，构建后随 patchFine 淡入补到100%；done≤need、pf/真正完成才 100。
+- 会话以构建 key 标识：仅当上一段已到达 100 后换新 key 才重置（同一次导航飞行中的 LOD 步进保持进度单调不回退）；不再因 camera.target 移动反复重置，不再在加载态回退 1。
+- 验收：关中点击后采样出现 0<pct<100 递增中间态、首次100≈patchFine到位、之后保持100；15s pf=1.00、tiles/frames 稳定、线上 0 error/0 failed。缓存 terrain→63。
+
+
+### V14.2 (2026-12-19) - patch upgrade fix
+- terrain3d updateLOD: when a patch was built while some tiles were still missing (flight/slow net -> coarse parents used), once those tiles arrive the same-key patch is force-rebuilt once, auto-converging to the finer level without wheel/drag/waiting. Missing keys tracked per build (patch.missing); no thrash from unrelated prefetch. terrain v64.

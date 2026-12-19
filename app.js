@@ -2095,22 +2095,23 @@ function buildEventRow() {
   const row = $("event-row");
   row.innerHTML = "";
   const evs = ENTITIES.filter(e => e.type === "event").sort((a, b) => a.year - b.year);
-  // D：按实际渲染宽度动态聚簇——相邻簇中心 ≥18px（含点宽余量）即独立，否则并入徽标；单行 → 保证 0 矩形重叠
+  // B：有界时间跨度锚定簇（不链式），按宽度自动选 span；双泳道 i%2；同泳道中心距 = 2·span·(rowW/总年) ≥ 点宽+余量
   const rowW = row.clientWidth || 1040;
-  const gapPct = Math.max(1.6, 18 / rowW * 100);
+  const span = Math.max(40, Math.min(150, Math.round(52000 / rowW)));
   const clusters = [];
   evs.forEach(e => {
-    const lp = pct(e.year);
     const c = clusters[clusters.length - 1];
-    if (c && lp - c.lastPct < gapPct) { c.items.push(e); c.lastPct = lp; c.sum += lp; c.n++; }
-    else clusters.push({ items: [e], firstPct: lp, lastPct: lp, sum: lp, n: 1 });
+    if (c && e.year - c.first <= span) c.items.push(e);
+    else clusters.push({ first: e.year, items: [e] });
   });
-  clusters.forEach(c => {
-    const left = c.sum / c.n; // 簇中心
+  const laneH = Math.max(14, Math.round((row.clientHeight || 38) - 14));
+  clusters.forEach((c, i) => {
+    const lane = i % 2;
+    const lp = pct(c.first);
     const el = document.createElement("button");
     el.className = "ev-dot" + (c.items.length > 1 ? " cluster" : "");
-    el.style.left = left + "%";
-    el.style.top = "4px";
+    el.style.left = lp + "%";
+    el.style.top = (lane * laneH) + "px";
     el.title = c.items.map(e => fmtShort(e.year) + " " + e.name).join("、");
     el.setAttribute("aria-label", el.title);
     if (c.items.length > 1) el.textContent = c.items.length;
@@ -2128,7 +2129,7 @@ function buildEventRow() {
 function showEventPop(c) {
   const pop = $("event-pop");
   pop.innerHTML = c.items.map(e => `<div class="ep-item" data-id="${e.id}" role="button" tabindex="0">${fmtShort(e.year)}　${esc(e.name)}</div>`).join("");
-  pop.style.left = clamp(c.sum / c.n, 2, 88) + "%";
+  pop.style.left = clamp(pct(c.first), 2, 88) + "%";
   pop.classList.remove("hidden");
   pop.querySelectorAll(".ep-item").forEach(el => {
     const go = () => { pop.classList.add("hidden"); select(el.dataset.id, { source: "roam", depth: 1 }); if (window.Roam3D && Roam3D.focusEntity) Roam3D.focusEntity(el.dataset.id); openDetail(el.dataset.id); };

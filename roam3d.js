@@ -21,6 +21,7 @@ window.Roam3D = (function () {
   let fly = null, raf = null, dirty = true;
   let lastDraw = 0, frames = 0, watchdog = null, lastSync = null;
   let hudEl = null, stripEl = null, labelsEl = null, labels = [];
+  let chipEl = null; // A：加载状态 chip
   let fanFallback = false; // 无 stencil 时屏幕扇形加色兜底
   const ZOOM_HARD_MIN = 10, ZOOM_MAX = 220; // v40：fov0.22 覆盖等价（原 5/90，×2.1）
   const TERRITORY_FADE_MS = 820; // V52：淡入淡出 720→820，旧层淡出与新层淡入交叠更明显，仍∈600–900ms
@@ -592,6 +593,13 @@ window.Roam3D = (function () {
     }
   }
 
+  function updateLoadChip() {
+    if (!canvas || !canvas.parentElement) return;
+    if (!chipEl) { chipEl = document.createElement("div"); chipEl.className = "load-chip"; chipEl.setAttribute("role", "status"); chipEl.setAttribute("aria-live", "polite"); canvas.parentElement.appendChild(chipEl); }
+    const d = canvas.dataset;
+    if (d.patchready === "1") { chipEl.textContent = "地形细节已就绪"; chipEl.classList.add("done"); }
+    else { chipEl.textContent = "地形细节载入中 " + (d.loadpct || 0) + "%"; chipEl.classList.remove("done"); }
+  }
   function frame(ts) {
     raf = null;
     try {
@@ -640,6 +648,7 @@ window.Roam3D = (function () {
         drawMarkers();
         updateLabels(now);
         lumaWatch(); // v34 任务2：连续 3 帧全暗 → 复位机位一次
+        updateLoadChip(); // A：加载状态 chip
         lastDraw = performance.now();
         frames++;
         if (canvas) {

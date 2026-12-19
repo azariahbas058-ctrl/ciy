@@ -184,6 +184,8 @@ main { flex: 1 1 auto; min-height: 0; position: relative; }
 .roam-strip button:hover { border-color: var(--gold); }
 #map-svg { width: 100%; height: 100%; display: block; }
 .map-note { position: absolute; left: 50%; transform: translateX(-50%); bottom: 6px; font-size: 10px; color: #9a8c72; background: rgba(17,21,24,.6); padding: 2px 8px; border-radius: 6px; max-width: 40%; text-align:center; }
+.load-chip { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:9; font-size:11px; color:#e6c98d; background:rgba(17,21,24,.82); border:1px solid rgba(184,158,105,.4); border-radius:14px; padding:3px 12px; pointer-events:none; letter-spacing:.5px; }
+.load-chip.done { color:#9fd0a8; border-color:rgba(120,180,140,.5); }
 /* v22 任务A：缩放至下限的轻提示 */
 .zoom-toast {
   position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%);
@@ -272,7 +274,7 @@ body.immersive .immersive-exit { display: block; }
 
 /* v16：时间轴压缩 ≤96px（锚点16+朝代14+滑块18+刻度12+间距） */
 .timeline { flex: 0 0 auto; padding: 4px 20px 6px 16px; border-top: 1px solid var(--line); background: var(--bg2); position: relative; }
-.event-row { position: relative; height: 20px; margin-bottom: 2px; }
+.event-row { position: relative; height: 38px; margin-bottom: 2px; }
 .ev-dot {
   position: absolute; top: 0; width: 8px; height: 8px; border-radius: 50%;
   background: var(--crimson); border: none; padding: 0; cursor: pointer;
@@ -786,6 +788,7 @@ body.projector .d-desc { font-size: 16px; }
   /* 手机端：地形面板默认折叠，点“图层”展开 */
   .tp-toggle { display: inline-flex; position:absolute; z-index:9; left:6px; top:112px; min-height:30px; padding:4px 10px;
     background:rgba(17,21,24,.9); color:var(--gold); border:1px solid rgba(184,158,105,.45); border-radius:8px; font-size:12px; cursor:pointer; }
+  .load-chip { left:84px; right:auto; top:116px; transform:none; font-size:10px; padding:2px 9px; }
   .terrain-panel { display:none; }
   .terrain-panel.open { display:block; top:146px; left:6px; right:6px; width:auto; max-height:calc(100% - 185px); }
 }
@@ -805,7 +808,7 @@ body.projector .d-desc { font-size: 16px; }
   .ticks { font-size: 8px; height: 14px; }
   .ticks .tick { transform: translateX(-50%); } /* 居中对齐刻度，减少左右粘连 */
   .ticks .tick:nth-child(even) { display: none; } /* 窄屏刻度抽稀，避免年份文字重叠 */
-  .event-row { height: 12px; margin-bottom: 3px; }
+  .event-row { height: 30px; margin-bottom: 3px; }
   .band { font-size: 8px; }
   /* roam-bar 控件收紧，减少“导出窗口/更多”被截 */
   .roam-bar { gap: 5px; padding: 4px 8px; }
@@ -817,8 +820,10 @@ body.projector .d-desc { font-size: 16px; }
   .roam-bar .range-label { font-size: 12px; }
   .roam-bar .ghost-btn { padding: 3px 7px; font-size: 10px; min-height: 32px; }
   .roam-bar select { padding: 3px 6px; font-size: 10px; min-height: 32px; }
+  #export-window-btn { display: none; } /* C：低频导出隐藏，缩短工具条 */
 }
 @media(max-width:560px){
   .ev-dot { width: 8px; height: 8px; }
   .ev-dot.cluster { width: 13px; height: 13px; }
+  .roam-bar { flex-wrap: wrap; height: auto; overflow: visible; padding: 4px 8px; } /* C：换两行，消除横向溢出 */
 }

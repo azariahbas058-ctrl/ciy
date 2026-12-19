@@ -735,6 +735,9 @@ window.Terrain3D = (function () {
   let onTileProgress = null;
   function notifyTileProgress() { if (onTileProgress) onTileProgress(); } // v58：后台瓦片完成后唤醒一次按需渲染
   let patch = null, patchPrev = null, lodLevel = 6, lodLog = -1, patchFine = 0;
+  // A：按“补丁构建会话”跟踪线性进度（用稳定 key 而非移动 camera.target；回调只更新本会话；done≤need；加载态不回退 1）
+  let loadSess = { key: "", need: 0, done: 0, built: false };
+  let loadProgMax = 0, loadProgKey = "";
   const tileKey = (z, x, y) => z + "/" + x + "/" + y;
   const cacheLimit = () => (MOBILE || SOFTWARE || Number(navigator.deviceMemory || 4) <= 2) ? 24 : MAX_TILES;
   /* v29：各级覆盖清单（tiles/{z}/index.json，与目录同步；扩区域后重新生成）。
@@ -895,22 +898,32 @@ window.Terrain3D = (function () {
       const span = T_SPAN[want];
       const drift = Math.max(Math.abs(patch.region[0] - g.region[0]), Math.abs(patch.region[2] - g.region[2]),
                              Math.abs(patch.region[1] - g.region[1]), Math.abs(patch.region[3] - g.region[3]));
-      if (drift < span * 0.2) return; // v30 任务3：漂移阈值收紧，快速拖动时更早重建
+      if (drift < span * 0.2) {
+        // 但若建补丁时缺失、现已到位的瓦片（升级/父级→本级）→ 强制重建一次，自动收敛到细层级（不靠滚轮/拖拽）
+        const upgraded = patch.missing && patch.missing.some(k => tileCache.has(k) || tileMiss.has(k));
+        if (!upgraded) return;
+        patch.missing = null; // 触发本次重建，重建后按新 bytesMap 重算 missing
+      }
     }
     if (lodBusyKey === key) return;
     lodBusyKey = key;
     const bytesMap = new Map();
     let pending = 0;
-    const done = () => { lodBusyKey = null; buildPatch(want, g.need, bytesMap, g.region, performance.now(), key); };
+    // A：以本次构建 key 为会话；done 只由本会话回调推进；cached 命中即时计入
+    const sess = loadSess = { key: key, need: needAll.length, done: 0, built: false };
+    const markDone = () => { if (loadSess === sess) { sess.done++; if (sess.done > sess.need) sess.done = sess.need; } };
+    const missing = []; // 建补丁时未就绪的瓦片，后来到位则重建升级
+    const done = () => { lodBusyKey = null; sess.built = true; buildPatch(want, g.need, bytesMap, g.region, performance.now(), key); if (patch) patch.missing = missing; };
     needAll.forEach(t => {
       const zz = t[2] || want, x = t[0], y = t[1];
       const k = tileKey(zz, x, y);
-      if (tileCache.has(k)) { bytesMap.set(k, tileCache.get(k)); return; }
+      if (tileCache.has(k)) { bytesMap.set(k, tileCache.get(k)); markDone(); return; }
+      missing.push(k);
       pending++;
       tileQueue.push({
         z: zz, x, y,
-        ok: v => { bytesMap.set(k, v); if (--pending === 0) done(); },
-        err: () => { if (--pending === 0) done(); }
+        ok: v => { bytesMap.set(k, v); markDone(); if (--pending === 0) done(); },
+        err: () => { markDone(); if (--pending === 0) done(); }
       });
     });
     pump();
@@ -1283,6 +1296,32 @@ window.Terrain3D = (function () {
     canvas.dataset.tiles = String(tileLoaded);
     canvas.dataset.ready = ready ? "1" : "0"; // v30：首帧竞态观测（0=DEM 仍在异步解码）
     canvas.dataset.patchfine = on ? patchFine.toFixed(2) : "0";
+    // A：独立线性加载进度——以本补丁会话 need/done 为准，瓦片获取 0→85%，构建后随 patchFine 淡入 85→100%；单调不减；加载态不回退 1
+    {
+      const s = loadSess;
+      const needNow = s.need || 0;
+      const doneNow = Math.min(s.done, needNow);
+      const tileFrac = needNow ? doneNow / needNow : 0;
+      const pfNow = patchFine; // 已构建补丁的淡入完成度 0..1
+      let pct;
+      if (lodLevel <= 6 && !patch) {
+        pct = 100; // 概览无需细补丁
+      } else {
+        // 会话 key 变化：仅当上一段已到达 100（完成）时才重置为 0；同一次导航飞行中 LOD 步进保持进度单调不回退
+        if (s.key !== loadProgKey) { if (loadProgMax >= 100) loadProgMax = 0; loadProgKey = s.key; }
+        let frac;
+        if (s.built) frac = 0.85 + 0.15 * Math.min(1, Math.max(pfNow, tileFrac));
+        else frac = tileFrac * 0.85;
+        if (s.built && (pfNow >= 0.999 || tileFrac >= 1)) frac = 1;
+        const p = Math.round(frac * 100);
+        if (p > loadProgMax) loadProgMax = p;
+        pct = loadProgMax;
+      }
+      canvas.dataset.loadpct = String(pct);
+      canvas.dataset.loaddone = String(needNow ? doneNow : 0);
+      canvas.dataset.loadneed = String(needNow);
+      canvas.dataset.patchready = (pct >= 100) ? "1" : "0";
+    }
     canvas.dataset.hi = hiMix > 0.5 ? "on" : (hiReady ? "fade" : "off"); // v33 任务2 观测
     canvas.dataset.vmax = meshMaxY.toFixed(2) + "/" + patchMaxY.toFixed(2); // v34：base/patch 顶点最大 y
     canvas.dataset.nanv = meshNaN + "/" + patchNaN;
