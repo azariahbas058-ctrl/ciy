@@ -191,3 +191,7 @@ fonts/          霞鹜文楷子集（SIL OFL）
 
 ### V17 (2026-12-19) - core/edge progressive (fixed converge)
 - Re-shipped core-first interim buildPatch: interim does NOT release lodBusyKey (single-flight per key, no parallel new-build that previously locked stage=core/pct99); only final (all settled) sets sess.full + releases lock + patchready. loadpct core 0-85 by done/need(full set), full -> 100 monotonic, no reset within key; fast-net pending0 builds full directly (no core lock-in). patchstage=full only after final. terrain68.
+
+
+### V18 (2026-12-19) - GH-slow provisional (z7 parents first), terrain69
+- Only when slowNet (rttEMA>700ms): need tiles re-sorted PARENTS(z7)-first and interim builds a usable provisional patch from real z7 parent/DEM fallback (no fake data); z8 full then enqueued behind and final build upgrades to stage=full. fast net (QW) unchanged: core->full. patchstage adds provisional; loadpct provisional caps 60 monotonic, never resets on upgrade; chip: 快速地形可用·细节载入中 x%. V17 core/edge + single-flight lock preserved; QW fast path verified base->core->full 0 error. terrain69.

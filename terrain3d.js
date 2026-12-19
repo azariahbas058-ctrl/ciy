@@ -901,18 +901,19 @@ window.Terrain3D = (function () {
         if (!seen.has(pk)) { seen.add(pk); needAll.push([x >> 1, y >> 1, want - 1]); }
       });
     }
-    // P0：核心优先——按离镜头中心的瓦片距离排序，细本级(want)先于父级、中心先于边缘；FIFO 下中央瓦先取
+    // P0：核心优先——细本级(want)先于父级、中心先于边缘；FIFO 下中央瓦先取
+    // V18：慢网(rttEMA>700) 改为“父级(z7)优先”先出可用 provisional，z8 随后；快网排序不变
+    const slowNet = rttEMA > 700;
     {
-      const csx = (clng - 60) / T_SPAN[want], csy = (55 - clat) / T_SPAN[want];
       needAll.sort((a, b) => {
-        const fa = (a[2] || want) === want ? 0 : 1, fb = (b[2] || want) === want ? 0 : 1;
+        const wa = (a[2] || want) === want, wb = (b[2] || want) === want;
+        const fa = wa ? (slowNet ? 1 : 0) : (slowNet ? 0 : 1), fb = wb ? (slowNet ? 1 : 0) : (slowNet ? 0 : 1);
         if (fa !== fb) return fa - fb;
         const sa = T_SPAN[a[2] || want], sb = T_SPAN[b[2] || want];
         const ax = (a[0] + 0.5) * sa - (clng - 60), ay = (a[1] + 0.5) * sa - (55 - clat);
         const bx = (b[0] + 0.5) * sb - (clng - 60), by = (b[1] + 0.5) * sb - (55 - clat);
         return (ax * ax + ay * ay) - (bx * bx + by * by);
       });
-      void csx; void csy;
     }
     if (patch && patch.key === key) {
       if (patch.fadeOut) { patch.fadeOut = 0; patch.t0 = now; return; }
@@ -931,19 +932,19 @@ window.Terrain3D = (function () {
     lodBusyKey = key;
     const bytesMap = new Map();
     let pending = 0;
-    const sess = loadSess = { key: key, need: needAll.length, done: 0, built: false, full: false };
+    const sess = loadSess = { key: key, need: needAll.length, done: 0, built: false, full: false, provisional: false };
     const markDone = () => { if (loadSess === sess) sess.done = Math.min(sess.need, sess.done + 1); };
     const allKeys = [];
-    const coreCount = Math.min(needAll.length, 6); // V17：核心≈中央6张 z8
+    const coreCount = Math.min(needAll.length, slowNet ? 3 : 6); // V18：慢网核心=少数 z7 父级即出 provisional
     let coreBuilt = false;
-    // interim：核心就绪即建可用 patch，但【不释放 lodBusyKey】（同 key 单飞，杜绝并发新 build 把 stage 锁死）
+    // interim：核心/父级就绪即建可用 patch（慢网=provisional z7 真实降级，快网=core z8），保留 lodBusyKey 单飞
     // final：全部 settled 才建 full，置 sess.full，并释放 lodBusyKey
     const doBuild = (final) => {
       if (loadSess !== sess) return;
       buildPatch(want, g.need, bytesMap, g.region, performance.now(), key);
       if (patch) { patch.missing = allKeys.filter(k => !tileCache.has(k) && !tileMiss.has(k)); patchMissingCount = patch.missing.length; } else { patchMissingCount = 0; }
-      if (final) { sess.built = true; sess.full = true; lodBusyKey = null; }
-      else if (!sess.built) { sess.built = true; } // 核心已可用但非 full：built=true 供进度，full=false 阻止误报就绪
+      if (final) { sess.built = true; sess.full = true; sess.provisional = false; lodBusyKey = null; }
+      else { sess.built = true; sess.provisional = slowNet; }
     };
     const maybeCore = () => { if (!coreBuilt && sess.done >= coreCount && pending > 0) { coreBuilt = true; doBuild(false); } };
     needAll.forEach(t => {
@@ -1326,7 +1327,7 @@ window.Terrain3D = (function () {
     canvas.dataset.tiles = String(tileLoaded);
     canvas.dataset.ready = ready ? "1" : "0"; // v30：首帧竞态观测（0=DEM 仍在异步解码）
     canvas.dataset.patchfine = on ? patchFine.toFixed(2) : "0";
-    canvas.dataset.patchstage = loadSess.full ? "full" : (patch ? "core" : "base"); // V17
+    canvas.dataset.patchstage = loadSess.full ? "full" : (loadSess.provisional ? "provisional" : (patch ? "core" : "base")); // V18
     canvas.dataset.patchmissing = String(patchMissingCount);
     // A：独立线性加载进度——以本补丁会话 need/done 为准，瓦片获取 0→85%，构建后随 patchFine 淡入 85→100%；单调不减；加载态不回退 1
     {
@@ -1343,7 +1344,8 @@ window.Terrain3D = (function () {
         if (s.key !== loadProgKey) { if (loadProgMax >= 100) loadProgMax = 0; loadProgKey = s.key; }
         let frac;
         if (s.full) frac = (pfNow >= 0.999 || tileFrac >= 1) ? 1 : 0.85 + 0.15 * Math.min(1, Math.max(pfNow, tileFrac)); // full 完成
-        else frac = tileFrac * 0.85; // core/在建：按 full 集合 done/need 线性，封顶 85，不误报就绪
+        else if (s.provisional) frac = tileFrac * 0.60; // V18 慢网 provisional（z7 可用，封顶 60，按 full 集合单调）
+        else frac = tileFrac * 0.85; // core/在建：线性封顶 85
         const p = Math.round(frac * 100);
         if (p > loadProgMax) loadProgMax = p;
         pct = loadProgMax;
