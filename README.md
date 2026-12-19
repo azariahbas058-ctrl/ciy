@@ -226,3 +226,8 @@ fonts/          霞鹜文楷子集（SIL OFL）
 - Deep-link correction after live diagnostics: `T.ready` is already true, roam3d is active, and the page is at the default far camera (dist≈86, want=z6), so updateLOD correctly stays at base/LOD6 with buildId=0; it is not a build being skipped. Clicking a terrain preset (e.g. 关中, dist≈34) starts buildId>0 → full.
 - roam3d.js: frame() now keeps requesting RAF while `T.ready` is false (reschedules instead of returning); updateLoadChip() shows "地形准备中…" before terrain ready and "地形总览 · 选择地形区域查看细节" when base/buildId=0 at overview, eliminating the stale "载入中 100%".
 - Verified: local fast remains full (pf3.47s, loadpct100@3.47s, done=need21, 0 errors); deep-link headless shows chip overview and no errors; clicking 关中 then builds. QA to re-run on both hosts after publish.
+
+### V22.3 (2026-12-19) - slow-CDN early provisional from first two z8 + early china-hi (ChatGPT P1; terrain v73)
+- ChatGPT P1: `maybeParent` now allows `earlyOwn` (>=2 real z8 own tiles + isSlow()) to build a real provisional even before two z7 parents arrive; `allowCoarseGaps=!complete` fills the rest with parents/DEM; patchFine stays 0 / patchready 0 / pct<100. z8 queue continues; full remains final.
+- `hiWant` switched from `camera.dist<60` to `lodLevel>=7`, so china-hi preloads as soon as detail LOD is entered while overview lod6 does not pre-request.
+- Verified: local fast remains full; GH slow-CDN cold runs to be re-tested after publish (target: stage=provisional/patch=on with ~2 z8 replies, honest pct/patchFine, eventually full).

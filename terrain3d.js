@@ -1104,11 +1104,17 @@ window.Terrain3D = (function () {
 
     const maybeParent = () => {
       if (!isLiveSession(sess) || provisionalBuilt || want !== 8) return;
-      if (!slowParentWindow()) return;
 
       const ready = parentReadyCount();
+      const ownReady = readyCount(ownKeys);
+      const earlyOwn =
+        ownReady >= Math.min(2, ownKeys.length) && isSlow();
+      if (!slowParentWindow() && !earlyOwn) return;
+
       const complete = parentComplete();
-      if (!complete && ready < Math.min(2, parentKeys.length)) return;
+      if (!complete &&
+          ready < Math.min(2, parentKeys.length) &&
+          !earlyOwn) return;
 
       // complete 时完全使用 z7 父级兜底。
       // 超时只有少量父级到位时，允许其余区域回退 DEM，仍明确标记 provisional。
@@ -1686,7 +1692,7 @@ window.Terrain3D = (function () {
     gl.uniform3f(u("uSeaG"), SEA_ADJ[0], SEA_ADJ[1], SEA_ADJ[2]);
     gl.uniform4f(u("uDEMB"), LNG0, LAT0, LNG1, LAT1);
     // v33 任务2：china-hi 懒加载 + 200ms 淡入淡出（dist<40 生效；移动端不加载）
-    const hiWant = camera.dist < 60 ? 1 : 0; // v40 阶段1 §5.1：L1 覆盖 40–60（移动端用 800×600 小图，同样启用）
+    const hiWant = lodLevel >= 7 ? 1 : 0; // V22.3：进入细节 LOD 即预加载 china-hi；总览 lod6 不提前请求
     if (hiWant) loadHi();
     const hdt = hiLast ? Math.min(0.2, (now - hiLast) / 1000) : 0.016;
     hiLast = now;
