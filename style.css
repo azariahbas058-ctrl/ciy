@@ -831,4 +831,14 @@ body.projector .d-desc { font-size: 16px; }
   .ev-dot { width: 8px; height: 8px; }
   .ev-dot.cluster { width: 13px; height: 13px; }
   .roam-bar { flex-wrap: wrap; height: auto; overflow: visible; padding: 4px 8px; } /* C：换两行，消除横向溢出 */
+  #roam-fullscreen, #immersive-btn { display: none; } /* V21：全屏/沉浸移入"更多"菜单，移动端不再单独占第三行 */
+  /* V21：≤420 进一步收紧，确保 ≤2 行（375 达标） */
+}
+@media(max-width:420px){
+  .roam-bar { gap: 4px; padding: 3px 6px; }
+  .year-jump input { width: 66px; padding: 3px 5px; }
+  .year-jump { gap: 3px; }
+  .roam-bar select { max-width: 104px; padding: 3px 5px; font-size: 10px; }
+  .roam-bar .play-btn { padding: 3px 9px; font-size: 11px; }
+  .roam-bar .ghost-btn { padding: 3px 6px; font-size: 10px; }
 }

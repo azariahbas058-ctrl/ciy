@@ -203,3 +203,7 @@ fonts/          霞鹜文楷子集（SIL OFL）
 
 ### V20 (2026-12-19) - lightweight relation highlight, app70/roam70/style72
 - Select an entity -> take up to 4 existing ADJ relations (no new edges/coords/requests). Roam3D.setRelHighlight draws a cyan halo ONLY on already-on-canvas markers (drawn under normal dots, non-occluding); relcount dataset. Right list rows in relation set get .rel-hit + a small badge; card relation block adds 部分关联不在当前时间窗 when applicable; timeline shows up to 4 thin .rel-tick marks. Clear/switch removes old highlights. V19 terrain/progress untouched.
+
+
+### V21 (2026-12-19) - mobile roam-bar 3->2 rows, style74/app71
+- Mobile-only: hide standalone #roam-fullscreen/#immersive-btn in roam-bar and add 全屏/沉浸 entries inside the 更多 menu (forward to the real buttons). <=420 further compacts year-input/select/gaps. Result: bar height 118 -> ~79px (2 rows) at 375/390/412, card top 206 -> 166; desktop 1280 unchanged (buttons visible, 14 strip). No terrain/progress/relation changes.

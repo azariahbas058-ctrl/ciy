@@ -264,6 +264,9 @@ $("fullscreen-btn").addEventListener("click", () => {
   openBtn.addEventListener("click", () => setList(true));
   setList(window.innerWidth >= 1100); // <1100px 默认收起
   $("roam-fullscreen").addEventListener("click", () => $("fullscreen-btn").click());
+  // V21：移动端把全屏/沉浸并入"更多"菜单，转发到真实按钮（不重复逻辑）
+  const mf = $("more-fullscreen"); if (mf) mf.addEventListener("click", () => $("roam-fullscreen").click());
+  const mi = $("more-immersive"); if (mi) mi.addEventListener("click", () => $("immersive-btn").click());
   // V55 手机端：地形面板默认折叠，开关展开
   const tpToggle = $("tp-toggle");
   if (tpToggle) tpToggle.addEventListener("click", () => {
