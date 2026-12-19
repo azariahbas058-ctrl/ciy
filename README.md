@@ -187,3 +187,7 @@ fonts/          霞鹜文楷子集（SIL OFL）
 
 ### V16 (2026-12-19) - progressive patch attempt (reverted to stable)
 - Implemented core/edge two-stage buildPatch (build at coreCount, upgrade via missing). Local test showed FAST/QW net could stick at stage=core/pct<100 -> regressed the guaranteed converge, so reverted build to single-pass + missing-rebuild (V15.1 behaviour) which converges full/pf1.00/已就绪 on both fast and +0.15s-delay. Retained: concurrency8, RTT>2500ms skip-prefetch, core-first need sort, patchstage/patchmissing observation, ?diag=1 panel. terrain67/roam69. GH cold still needs a properly-isolated staged build validated on GH; deferred with ?diag data. QW std/pf/QA preserved.
+
+
+### V17 (2026-12-19) - core/edge progressive (fixed converge)
+- Re-shipped core-first interim buildPatch: interim does NOT release lodBusyKey (single-flight per key, no parallel new-build that previously locked stage=core/pct99); only final (all settled) sets sess.full + releases lock + patchready. loadpct core 0-85 by done/need(full set), full -> 100 monotonic, no reset within key; fast-net pending0 builds full directly (no core lock-in). patchstage=full only after final. terrain68.
