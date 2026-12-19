@@ -231,3 +231,9 @@ fonts/          霞鹜文楷子集（SIL OFL）
 - ChatGPT P1: `maybeParent` now allows `earlyOwn` (>=2 real z8 own tiles + isSlow()) to build a real provisional even before two z7 parents arrive; `allowCoarseGaps=!complete` fills the rest with parents/DEM; patchFine stays 0 / patchready 0 / pct<100. z8 queue continues; full remains final.
 - `hiWant` switched from `camera.dist<60` to `lodLevel>=7`, so china-hi preloads as soon as detail LOD is entered while overview lod6 does not pre-request.
 - Verified: local fast remains full; GH slow-CDN cold runs to be re-tested after publish (target: stage=provisional/patch=on with ~2 z8 replies, honest pct/patchFine, eventually full).
+
+### V22.4 (2026-12-19) - low-GPU / non-WebGL fallback + lowgpu mode (ChatGPT P1; terrain v74, roam v73)
+- `?lowgpu=1` or `?perf=low`: `perfmode=low`, `maxlod=7`, DPR=1, no china-hi, no prefetch; `?lowgpu=1` test showed only z6/z7 tile requests, hi off, full at z7.
+- Explicit render states: `canvas.dataset.rendermode` = `webgl` / `fallback-2d` / `context-lost` (also exposed via `Terrain3D.renderMode`, `window.__ROAM_RENDER_MODE`), with `fallbackReason`.
+- WebGL init failure or `webglcontextlost`: 3D canvas hidden, existing SVG 2D map + markers reused (`renderRoam` via `window.__roamRender`), user sees "二维历史地图 / 当前设备不支持 WebGL..." or "三维渲染已中断..."; timeline/list/selection drawer still work.
+- Verified: forced no-WebGL → fallback-2d, canvas hidden, svg visible (78 g nodes, 48 roam items), clicking item opens `drawer open`, 0 page errors, no tile requests; simulated WEBGL_lose_context → context-lost, svg visible, click opens drawer, 0 page errors; normal QA 56/56 to re-run after publish.

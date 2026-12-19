@@ -31,6 +31,7 @@ window.Roam3D = (function () {
   // 统一焦点年 = 时间窗中点：HUD、疆域、标记、列表共用同一个朝代判定
   function focusYear(s, e) { return (s + e) / 2; }
   function renderDpr() {
+    if (T && (T.lowGpu || T.software)) return 1;
     const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
     const mem = Number(navigator.deviceMemory || 4);
     const cores = Number(navigator.hardwareConcurrency || 4);
@@ -903,13 +904,74 @@ window.Roam3D = (function () {
   }
 
   function setRelHighlight(ids) { relSet = new Set(Array.isArray(ids) ? ids : []); kick(); } // V20
+  function setRenderMode(mode, note) {
+    if (canvas) {
+      canvas.dataset.rendermode = mode;
+      canvas.dataset.fallback = mode === "webgl" ? "0" : "1";
+      canvas.dataset.fallbackReason = mode === "webgl" ? "" : (note || mode);
+      canvas.dataset.perfmode = T && T.lowGpu ? "low" : (T && T.software ? "software" : "full");
+      canvas.dataset.maxlod = T && (T.lowGpu || T.software) ? "7" : "11";
+    }
+    window.__ROAM_RENDER_MODE = mode;
+    const svg = document.getElementById("map-svg");
+    if (svg) {
+      svg.style.display = "";
+      svg.setAttribute("aria-hidden", mode === "webgl" ? "true" : "false");
+    }
+    const hud = document.getElementById("roam-hud");
+    if (hud && mode !== "webgl") {
+      const text = mode === "context-lost"
+        ? "三维渲染已中断，已切换为二维历史地图"
+        : "当前设备不支持 WebGL，已切换为二维历史地图";
+      hud.innerHTML = "<b>二维历史地图</b><br><small>" + text + "</small>";
+      hud.classList.remove("hidden");
+    }
+  }
+
+  function enterFallback(mode, note) {
+    active = false;
+    inited = true;
+    dirty = false;
+    fly = null;
+    if (raf != null) {
+      cancelAnimationFrame(raf);
+      raf = null;
+    }
+    if (T) T.onTileProgress = null;
+    if (canvas) canvas.style.display = "none";
+    setRenderMode(mode, note);
+    if (typeof window.__roamRender === "function" && state.view === "roam") {
+      try { window.__roamRender(); }
+      catch (e) { console.warn("[roam3d] fallback map render failed", e); }
+    }
+  }
+
   function ensure() {
     if (inited || typeof TERRITORIES === "undefined") { kick(); return; } // 竞态修复：已初始化也要拉起循环
     canvas = document.getElementById("roam-gl");
     hudEl = document.getElementById("roam-hud");
     stripEl = document.getElementById("roam-strip");
     labelsEl = document.getElementById("roam-labels");
-    if (!canvas || !T.init(canvas)) { active = false; return; }
+    if (!canvas) {
+      enterFallback("fallback-2d", "canvas-missing");
+      return;
+    }
+    canvas.style.display = "";
+    if (!canvas.dataset.contextBound) {
+      canvas.dataset.contextBound = "1";
+      canvas.addEventListener("webglcontextlost", e => {
+        e.preventDefault();
+        enterFallback("context-lost", "webglcontextlost");
+      }, { passive: false });
+    }
+    let initOK = false;
+    try { initOK = !!T.init(canvas); }
+    catch (e) { console.warn("[roam3d] WebGL init threw", e); }
+    if (!initOK) {
+      enterFallback("fallback-2d", "webgl-init-failed");
+      return;
+    }
+    setRenderMode("webgl", "");
     // 全部就绪后才置 active：任何一步失败都回退 SVG，不留半初始化黑屏态
     try {
       fanFallback = T.gl.getParameter(T.gl.STENCIL_BITS) === 0;
@@ -932,10 +994,8 @@ window.Roam3D = (function () {
       const s0 = +document.getElementById("t-start").value, e0 = +document.getElementById("t-end").value;
       switchTo(dynastyOf(focusYear(s0, e0)).name, performance.now(), T.DEFAULT_VIEW); // V51-4：首屏中国中心默认 + 按窗口中点定朝代
     } catch (e) {
-      console.error("[roam3d] ensure failed, fallback to SVG:", e);
-      active = false; inited = true;
-      const svg = document.getElementById("map-svg");
-      if (svg) svg.style.display = "";
+      console.warn("[roam3d] ensure failed, using 2D fallback", e);
+      enterFallback("fallback-2d", "roam-init-failed");
       return;
     }
     inited = true; active = true;
@@ -944,6 +1004,7 @@ window.Roam3D = (function () {
     if (typeof window.__roamRender === "function") { try { window.__roamRender(); } catch (e) { console.warn("[roam3d] init render failed", e); } }
     // 地形资产异步就绪后：收起 SVG 回退、重建标记高度/包围盒并拉起渲染
     T.onReady = () => {
+      if (!canvas || canvas.dataset.rendermode !== "webgl") return;
       const svg = document.getElementById("map-svg"); if (svg) svg.style.display = "none";
       const ov = document.getElementById("dynasty-overlay"); if (ov) ov.style.display = "none";
       const tip = document.getElementById("map-tip"); if (tip) tip.style.display = "none";

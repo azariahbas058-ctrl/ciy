@@ -24,6 +24,14 @@ window.Terrain3D = (function () {
   const METERS = 8000;
   const FOG_COLOR = [0.078, 0.063, 0.045];
   const MOBILE = (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || window.innerWidth < 768;
+  const LOW_GPU = (() => {
+    try {
+      const q = new URLSearchParams(location.search);
+      return q.get("lowgpu") === "1" || q.get("perf") === "low";
+    } catch (e) {
+      return false;
+    }
+  })();
   let SOFTWARE = false; // 软件渲染器（SwiftShader 等）自动降一档网格/细节，真机 GPU 保持全规格
   const curve = e => Math.pow(Math.max(0, Math.min(1, e / METERS)), 1.25);
   /* v35 §3.2 长期诊断：__LAYER 逐层开关（默认全开）+ §4 stats 四元组 */
@@ -142,6 +150,16 @@ window.Terrain3D = (function () {
 
   /* ── GL ── */
   let gl = null, canvas = null, hasDeriv = false, FRAG_PREC = "mediump";
+  let renderMode = "uninitialized";
+  function setRenderMode(mode) {
+    renderMode = mode;
+    if (canvas) {
+      canvas.dataset.rendermode = mode;
+      canvas.dataset.perfmode = LOW_GPU ? "low" : (SOFTWARE ? "software" : "full");
+      canvas.dataset.maxlod = (LOW_GPU || SOFTWARE) ? "7" : "11";
+    }
+    window.__ROAM_RENDER_MODE = mode;
+  }
   let prog = null, terrainBuf = null, terrainIdx = null, nIdx = 0, useU32 = false;
   let lineProg = null, coastBuf = null, nCoast = 0, seaProg = null, seaBuf = null; // v42：无限海平面（替代 v41 背景光晕）
   let scrProg = null, scrBuf = null; // v25 任务D：补丁区域屏幕掩码（排除基础网格双 overdraw）
@@ -926,6 +944,7 @@ window.Terrain3D = (function () {
   /* 预取：本级 + 下一级，覆盖 ±1.5 屏（只填缓存，不触发重建；节流 900ms） */
   let prefetchT = 0, prefetchSet = new Set(), prefetchCam = "";
   function prefetchNeighbours(z, now) {
+    if (LOW_GPU || SOFTWARE) return;
     // V14.3：当前补丁正在构建时绝不预取，保证 need 瓦片独占队列优先级（修复慢网 GH fresh 卡粗图）
     if (lodBusyKey) return;
     if (rttEMA > 2500) return; // P0：高 RTT 慢网 → 暂缓邻域/更高级预取，先保 need 完整
@@ -958,6 +977,7 @@ window.Terrain3D = (function () {
     // v40 阶段3：fov 0.40→0.22 视窗减半 → 分档阈值按覆盖等价 ×2.1 换算（5/6/12/20/40 → 10/13/25/42/84）
     let want = camera.dist < 10 ? 11 : camera.dist < 13 ? 10 : camera.dist < 25 ? 9 : camera.dist < 42 ? 8 : camera.dist < 84 ? 7 : 6;
     if (MOBILE) want = Math.min(want, 8); // v29：移动端最高 z8（提示书口径），省流量
+    if (LOW_GPU || SOFTWARE) want = Math.min(want, 7);
     // v29：中心不在本级覆盖内 → 逐级降（z10 清单未就绪时先按 z9），不拿粗高程冒充
     if ((want === 11 || want === 10) && !covers[want]) { coverReady(want); want--; }
     const clng = camera.target[0] / SX + 105, clat = 30 - camera.target[2] / SZ;
@@ -1470,7 +1490,7 @@ window.Terrain3D = (function () {
   let meshMaxY = 0, meshNaN = 0, patchMaxY = 0, patchNaN = 0; // v34 尖刺观测
   let baseStats = "", patchStats = "", patchSat = null; // v35 §4 诊断（默认不影响渲染）
   function loadHi() {
-    if (hiLoading || hiReady || !gl) return; // v40 阶段1：移动端也启用（用 800×600 小图）
+    if (LOW_GPU || SOFTWARE || hiLoading || hiReady || !gl) return; // V22.4：低端/软件渲染关闭 china-hi
     hiLoading = true;
     const img = new Image();
     img.onload = function () {
@@ -1496,9 +1516,13 @@ window.Terrain3D = (function () {
   }
   function init(cv) {
     canvas = cv;
+    setRenderMode("initializing");
     gl = canvas.getContext("webgl", { antialias: false, alpha: false, stencil: true, preserveDrawingBuffer: false, powerPreference: "high-performance" })
       || canvas.getContext("experimental-webgl", { antialias: false, alpha: false, stencil: true, preserveDrawingBuffer: false });
-    if (!gl) return false;
+    if (!gl) {
+      setRenderMode("fallback-2d");
+      return false;
+    }
     try {
       hasDeriv = !!gl.getExtension("OES_standard_derivatives");
       const hp = gl.getShaderPrecisionFormat && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
@@ -1525,11 +1549,17 @@ window.Terrain3D = (function () {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-SS/2, SY, -SS/2,  SS/2, SY, -SS/2,  SS/2, SY,  SS/2,
                                                      -SS/2, SY, -SS/2,  SS/2, SY,  SS/2,  -SS/2, SY,  SS/2]), gl.STATIC_DRAW);
       scrProg = program(SSVS, SSFS);
-    } catch (e) { console.error("[terrain3d]", e); gl = null; return false; }
+    } catch (e) {
+      console.warn("[terrain3d] WebGL init failed, using 2D fallback", e);
+      gl = null;
+      setRenderMode("fallback-2d");
+      return false;
+    }
+    setRenderMode("webgl");
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(FOG_COLOR[0], FOG_COLOR[1], FOG_COLOR[2], 1);
     gl.clearStencil(0);
-    [6, 7, 8, 9].forEach(coverReady); // v29：覆盖清单预载（928B），z10 懒加载
+    (LOW_GPU || SOFTWARE ? [6, 7] : [6, 7, 8, 9]).forEach(coverReady); // v29：覆盖清单预载（928B）；低端只到 z7
     decode(() => { buildMesh(); });
     return true;
   }
@@ -1556,6 +1586,9 @@ window.Terrain3D = (function () {
   function reportLOD() {
     if (!canvas) return;
     const on = !!patch && !patch.fadeOut;
+    canvas.dataset.rendermode = renderMode;
+    canvas.dataset.perfmode = LOW_GPU ? "low" : (SOFTWARE ? "software" : "full");
+    canvas.dataset.maxlod = (LOW_GPU || SOFTWARE) ? "7" : "11";
     canvas.dataset.lod = String(lodLevel);
     canvas.dataset.dpr = String(DPR);
     canvas.dataset.tileCache = tileCache.size + "/" + cacheLimit();
@@ -1778,6 +1811,9 @@ window.Terrain3D = (function () {
     init, resize, render, project, camera, heightAt, gridMax, landAt, world, updateVP, applyFog,
     decodeMask: () => decode(), elevAt,
     get gl() { return gl; },
+    get renderMode() { return renderMode; },
+    get lowGpu() { return LOW_GPU; },
+    get software() { return SOFTWARE; },
     get viewProj() { return viewProj; },
     get size() { return [W, H]; },
     get ready() { return ready; },
