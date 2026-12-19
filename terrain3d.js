@@ -931,33 +931,22 @@ window.Terrain3D = (function () {
     lodBusyKey = key;
     const bytesMap = new Map();
     let pending = 0;
-    const sess = loadSess = { key: key, need: needAll.length, done: 0, built: false, full: false };
-    const markDone = () => { if (loadSess === sess) sess.done = Math.min(sess.need, sess.done + 1); };
-    const allKeys = [];
-    const coreCount = Math.min(needAll.length, 6); // V17：核心≈中央6张 z8
-    let coreBuilt = false;
-    // interim：核心就绪即建可用 patch，但【不释放 lodBusyKey】（同 key 单飞，杜绝并发新 build 把 stage 锁死）
-    // final：全部 settled 才建 full，置 sess.full，并释放 lodBusyKey
-    const doBuild = (final) => {
-      if (loadSess !== sess) return;
-      buildPatch(want, g.need, bytesMap, g.region, performance.now(), key);
-      if (patch) { patch.missing = allKeys.filter(k => !tileCache.has(k) && !tileMiss.has(k)); patchMissingCount = patch.missing.length; } else { patchMissingCount = 0; }
-      if (final) { sess.built = true; sess.full = true; lodBusyKey = null; }
-      else if (!sess.built) { sess.built = true; } // 核心已可用但非 full：built=true 供进度，full=false 阻止误报就绪
-    };
-    const maybeCore = () => { if (!coreBuilt && sess.done >= coreCount && pending > 0) { coreBuilt = true; doBuild(false); } };
+    const sess = loadSess = { key: key, need: needAll.length, done: 0, built: false };
+    const markDone = () => { if (loadSess === sess) { sess.done = Math.min(sess.need, sess.done + 1); } };
+    const missing = [];
+    const done = () => { lodBusyKey = null; sess.built = true; buildPatch(want, g.need, bytesMap, g.region, performance.now(), key); if (patch) { patch.missing = missing; patchMissingCount = missing.filter(k => !tileCache.has(k) && !tileMiss.has(k)).length; } else { patchMissingCount = 0; } };
     needAll.forEach(t => {
       const zz = t[2] || want, x = t[0], y = t[1];
-      const k = tileKey(zz, x, y); allKeys.push(k);
+      const k = tileKey(zz, x, y);
       if (tileCache.has(k)) { bytesMap.set(k, tileCache.get(k)); markDone(); return; }
+      missing.push(k);
       pending++;
       tileQueue.push({ z: zz, x, y,
-        ok: v => { bytesMap.set(k, v); markDone(); maybeCore(); if (--pending === 0) doBuild(true); },
-        err: () => { markDone(); maybeCore(); if (--pending === 0) doBuild(true); } });
+        ok: v => { bytesMap.set(k, v); markDone(); if (--pending === 0) done(); },
+        err: () => { markDone(); if (--pending === 0) done(); } });
     });
     pump();
-    if (pending === 0) { coreBuilt = true; doBuild(true); }   // V17 快网特判：直接 full，不先锁 core
-    else { maybeCore(); }                                       // 有在途：核心若已够则建 interim
+    if (pending === 0) done();
   }
   /* 细高程/残差采样：跨瓦片自然连续（边缘像素同源），梯度跨邻瓦片取 +1 texel
      v29：本级瓦片缺失时降父级（z10→z9），覆盖区外保持 z9 精度而非粗高程 */
@@ -1326,7 +1315,7 @@ window.Terrain3D = (function () {
     canvas.dataset.tiles = String(tileLoaded);
     canvas.dataset.ready = ready ? "1" : "0"; // v30：首帧竞态观测（0=DEM 仍在异步解码）
     canvas.dataset.patchfine = on ? patchFine.toFixed(2) : "0";
-    canvas.dataset.patchstage = loadSess.full ? "full" : (patch ? "core" : "base"); // V17
+    canvas.dataset.patchstage = patch ? (patchMissingCount > 0 ? "core" : "full") : "base"; // V16
     canvas.dataset.patchmissing = String(patchMissingCount);
     // A：独立线性加载进度——以本补丁会话 need/done 为准，瓦片获取 0→85%，构建后随 patchFine 淡入 85→100%；单调不减；加载态不回退 1
     {
@@ -1342,8 +1331,9 @@ window.Terrain3D = (function () {
         // 会话 key 变化：仅当上一段已到达 100（完成）时才重置为 0；同一次导航飞行中 LOD 步进保持进度单调不回退
         if (s.key !== loadProgKey) { if (loadProgMax >= 100) loadProgMax = 0; loadProgKey = s.key; }
         let frac;
-        if (s.full) frac = (pfNow >= 0.999 || tileFrac >= 1) ? 1 : 0.85 + 0.15 * Math.min(1, Math.max(pfNow, tileFrac)); // full 完成
-        else frac = tileFrac * 0.85; // core/在建：按 full 集合 done/need 线性，封顶 85，不误报就绪
+        if (s.built) frac = 0.85 + 0.15 * Math.min(1, Math.max(pfNow, tileFrac));
+        else frac = tileFrac * 0.85;
+        if (s.built && (pfNow >= 0.999 || tileFrac >= 1)) frac = 1;
         const p = Math.round(frac * 100);
         if (p > loadProgMax) loadProgMax = p;
         pct = loadProgMax;
