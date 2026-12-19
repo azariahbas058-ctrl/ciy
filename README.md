@@ -195,3 +195,7 @@ fonts/          霞鹜文楷子集（SIL OFL）
 
 ### V18 (2026-12-19) - GH-slow provisional (z7 parents first), terrain69
 - Only when slowNet (rttEMA>700ms): need tiles re-sorted PARENTS(z7)-first and interim builds a usable provisional patch from real z7 parent/DEM fallback (no fake data); z8 full then enqueued behind and final build upgrades to stage=full. fast net (QW) unchanged: core->full. patchstage adds provisional; loadpct provisional caps 60 monotonic, never resets on upgrade; chip: 快速地形可用·细节载入中 x%. V17 core/edge + single-flight lock preserved; QW fast path verified base->core->full 0 error. terrain69.
+
+
+### V19 (2026-12-19) - concurrent provisional (no z8 delay), terrain70
+- Fixes V18 lesson: provisional is CONCURRENT, not serial. need order unchanged (z8 center-first, parents appended); on slow net (rttEMA>700 or first batch >1.5s) an interim patch is built early from whatever real tiles returned (z8 center + real z7 parent/DEM fallback, no fake data), patchstage=provisional (pct<=60), chip 快速地形可用·细化 x%. z8 full continues in the same queue and converges to stage=full/pct100/pf1.00 exactly as V17 - provisional never blocks or delays full. Fast/QW net: rtt low -> core->full unchanged (verified local: fast base->core->full, slow base->provisional->full). terrain70, roam69, stageDone/stageNeed diag added.
