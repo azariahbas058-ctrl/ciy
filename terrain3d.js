@@ -1508,6 +1508,11 @@ window.Terrain3D = (function () {
         hiReady = true;
         stats("hi", null, null); // v35 §5.3：确认 hi 只做纹理、不建网格（应为 v0:i0）
         console.log("[terrain3d] china-hi ready", img.width + "x" + img.height);
+        // V24.0：高清纹理迟到时唤醒静止画面
+        if (!MOBILE && lodLevel === 6) {
+          hiLast = 0;
+          notifyTileProgress();
+        }
       } catch (e) { console.error("[terrain3d] china-hi upload", e); }
       hiLoading = false;
     };
@@ -1725,7 +1730,7 @@ window.Terrain3D = (function () {
     gl.uniform3f(u("uSeaG"), SEA_ADJ[0], SEA_ADJ[1], SEA_ADJ[2]);
     gl.uniform4f(u("uDEMB"), LNG0, LAT0, LNG1, LAT1);
     // v33 任务2：china-hi 懒加载 + 200ms 淡入淡出（dist<40 生效；移动端不加载）
-    const hiWant = lodLevel >= 7 ? 1 : 0; // V22.3：进入细节 LOD 即预加载 china-hi；总览 lod6 不提前请求
+    const hiWant = lodLevel >= (MOBILE ? 7 : 6) ? 1 : 0; // V24.0-Q1：桌面总览提前准备高精度纹理，手机保持原加载门槛
     if (hiWant) loadHi();
     const hdt = hiLast ? Math.min(0.2, (now - hiLast) / 1000) : 0.016;
     hiLast = now;
@@ -1736,7 +1741,12 @@ window.Terrain3D = (function () {
     gl.bindTexture(gl.TEXTURE_2D, hiTex || surfTex);
     gl.uniform1i(u("uHi"), 1);
     gl.uniform1f(u("uHiMix"), hiTex && window.__LAYER.hi !== 0 && !window.T_DEBUG_NOHI ? hiMix : 0); // v35 __LAYER.hi
-    gl.uniform1f(u("uHiNOn"), window.T_DEBUG_NON ? 0 : 1);
+    // V24.0 Q1.2：按实际渲染宽度平滑调节总览高清法线
+    // 1500px 以下保持 0.50，2300px 以上收敛至 0.32
+    const overviewScale = Math.max(0, Math.min(1,
+      (gl.drawingBufferWidth - 1500) / 800));
+    const overviewHiNormal = !MOBILE && lodLevel === 6 ? 0.50 - 0.18 * overviewScale : 1.0;
+    gl.uniform1f(u("uHiNOn"), window.T_DEBUG_NON ? 0 : overviewHiNormal);
     const hiHalf = !!MOBILE; // v40 阶段1：移动端用 800×600
     gl.uniform2f(u("uHiTx"), hiHalf ? 1 / 800 : 1 / 1600, hiHalf ? 1 / 600 : 1 / 1200);
     gl.uniform2f(u("uHiNK"), hiHalf ? 6.55 : 13.1, hiHalf ? 6.9 : 13.8);

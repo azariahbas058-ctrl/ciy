@@ -281,3 +281,18 @@ fonts/          霞鹜文楷子集（SIL OFL）
 - Path hint wrapping: the single-line ellipsis is removed so all relation micro-links stay visible (at 1280px 诸葛亮's four links wrap to two lines; `scrollWidth === clientWidth`); font 12px, links wrap with `overflow-wrap:anywhere`, touch targets at least 44px on coarse pointers.
 - Mobile overlay fixes: the closed drawer is parked at `right:-100vw` (500px viewport: rect left=500, no slice on screen); on ≤560px the `列表` opener is placed above the bottom strip (`bottom:46px`) with list z-index raised so the linked relation card no longer intercepts its clicks (375px hit-test lands on `#roam-list-open`).
 - Verified: local desktop natural keyboard chain (Esc → focused `兰亭雅集` → Enter → Esc → `王羲之` → Tab → `会稽` → Space → Back×2); fallback keyboard chain; mobile 375 collapsed-list chain (Esc → `#roam-list-open` → Enter opens list and focuses `兰亭雅集` → Enter opens it); mobile 375/500 no horizontal overflow; local/QW/GH QA 56/56.
+
+### V24.0 (2026-12-20) - High-resolution overview terrain and adaptive ridge detail (Q1, quality-first; terrain v75)
+- Quality pivot: feature work is frozen; the current focus is visual quality of the 3D terrain. This first quality step makes the existing 1600×1200 `china-hi` relief participate in the desktop national overview (LOD6) instead of waiting for LOD7: `hiWant = lodLevel >= (MOBILE ? 7 : 6) ? 1 : 0`. Mobile keeps the original LOD7 threshold and remains `hi=off` at overview.
+- `loadHi()` now wakes a sleeping render loop when the hi-res texture arrives late (`hiLast = 0; notifyTileProgress()`), so a slow `china-hi.png` still appears at overview without any pointer/keyboard input and the RAF loop settles afterwards.
+- The overview now keeps the full hi-res elevation colouring but uses an adaptive hi-res normal weight so high-DPI screens do not become too dark or grainy. `overviewScale = clamp((gl.drawingBufferWidth - 1500) / 800, 0, 1)`; `overviewHiNormal = !MOBILE && lodLevel === 6 ? 0.50 - 0.18 * overviewScale : 1.0`; applied via the existing `uHiNOn` uniform. Effective X: 0.50 up to 1500px draw width, 0.406 at 1920, 0.334 at 2240, 0.32 at 2300px and above; LOD7/8 and mobile remain 1.0. No extra texture samples, draw calls, shader branches, data or routing changes.
+- Verified on real D3D11 RTX 5070 (headless Edge, not SwiftShader), 0 page errors. ROI canvas metrics (base = same code with `__LAYER.hi=0`, final = adaptive V24.0):
+  - 1280×800 DPR1 (drawW 1280 → X 0.50): mean 145.0, std 38.0, sat 69.9, sharp 5218 (+27%), edge 18.4, localstd 12.9, dark<40 3.19% (base 144.8/4097/2.83).
+  - 1440×900 DPR1 (1440 → 0.50): mean 145.7, sharp 5515 (+43%), dark 2.70% (base 147.6/3869/2.19).
+  - 1920×1080 DPR1 (1920 → 0.406): mean 142.6, sharp 5910 (+106%), dark 3.31% (base 147.3/2872/2.23).
+  - 1280×720 DPR2 (drawW capped to 2240 → 0.334): mean 140.4, dark 3.03%, sharp 1257 vs 798 base (DPR2 is capped at 1.75 by the existing `renderDpr()`; recorded as a known 0.6 under the 141 target).
+  - 1600×900 DPR1.5 (2400 → 0.32): mean 142.0, sharp 3079 (+101%), dark 2.93% (base 146.8/1534/2.11).
+  - 2560×1440 DPR1 (2560 → 0.32): mean 142.4, sharp 4657 (+154%), dark 3.44% (base 148.7/1833/2.09).
+  - Mobile 390×844: `hi=off`, mean 152.3, unchanged; xian closeup: tiles 65, patchFine 1.00, frames 883 vs 886.
+  - Hi-res delayed 8s: hi=off/frames 765 before release; after release hi=on/frames 820 then stable, 0 errors, no input required.
+- Regression: local QA 56/56; app79 / style78 / roam75 / terrain75 unchanged otherwise. Q1.1/Q1.2 review by ChatGPT: Q1 direction accepted, single X rejected for high-DPI darkening, adaptive X accepted and frozen as V24.0.
