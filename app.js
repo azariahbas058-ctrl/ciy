@@ -2955,3 +2955,188 @@ if (window.visualViewport) {
 /* 首屏同步图例与播报 */
 syncLegend();
 announceGraph();
+
+/* ═══════════ V25.0 关系路径探索器（BFS，不修改历史数据/不改动 qa.js） ═══════════ */
+(function initRelPathExplorer(){
+  if (typeof ADJ === "undefined" || typeof BY_ID === "undefined") return;
+
+  /* 名称 → id 索引（e.name 优先，alias 兜底） */
+  const NAME_TO_ID = {};
+  ENTITIES.forEach(e => {
+    if (e.name) NAME_TO_ID[e.name] = e.id;
+  });
+  ENTITIES.forEach(e => {
+    (e.alias || []).forEach(a => { if (a && !(a in NAME_TO_ID)) NAME_TO_ID[a] = e.id; });
+  });
+
+  const dlg = $("relpath-dialog");
+  const mask = $("relpath-mask");
+  if (!dlg || !mask) return;
+  const btnOpen = $("btn-rel-path");
+  const inpStart = $("relpath-start");
+  const inpEnd = $("relpath-end");
+  const btnFind = $("relpath-find");
+  const btnSwap = $("relpath-swap");
+  const btnClose = $("relpath-close");
+  const btnDismiss = $("relpath-dismiss");
+  const result = $("relpath-result");
+
+  /* 一次性填充 datalist（避免频繁改动） */
+  const dl = $("relpath-names");
+  if (dl && !dl.dataset.filled) {
+    const frag = document.createDocumentFragment();
+    ENTITIES.forEach(e => {
+      const opt = document.createElement("option");
+      opt.value = e.name;
+      frag.appendChild(opt);
+    });
+    dl.appendChild(frag);
+    dl.dataset.filled = "1";
+  }
+
+  let relpathTrigger = null;
+
+  function openRelPath(){
+    if (!dlg.hidden) return;
+    relpathTrigger = document.activeElement;
+    // 若当前已选中，自动填入起点
+    if (state.focusId && BY_ID[state.focusId] && inpStart && !inpStart.value.trim()) {
+      inpStart.value = BY_ID[state.focusId].name;
+    }
+    mask.hidden = false;
+    dlg.hidden = false;
+    // 焦点进入对话框
+    requestAnimationFrame(() => {
+      (inpStart && inpStart.value ? inpEnd : inpStart) || dlg;
+      const target = (inpStart && inpStart.value) ? inpEnd : inpStart;
+      if (target && typeof target.focus === "function") target.focus();
+    });
+  }
+  function closeRelPath(returnFocus){
+    if (dlg.hidden) return;
+    dlg.hidden = true;
+    mask.hidden = true;
+    if (returnFocus !== false) {
+      const prev = relpathTrigger;
+      relpathTrigger = null;
+      if (prev && prev.isConnected && prev.getClientRects().length && typeof prev.focus === "function") {
+        try { prev.focus(); } catch(_) {}
+      } else if (btnOpen) {
+        try { btnOpen.focus(); } catch(_) {}
+      }
+    }
+  }
+
+  /* 无向 BFS，返回步骤链 [{from,to,r,forward,rel}]；未连通返回 null；同节点/非法由调用方处理 */
+  function bfsRelPath(startId, endId){
+    if (startId === endId) return [];
+    const prev = { };
+    prev[startId] = null;
+    const q = [startId];
+    let hit = false;
+    while (q.length) {
+      const cur = q.shift();
+      if (cur === endId) { hit = true; break; }
+      const adj = ADJ[cur] || [];
+      for (let i = 0; i < adj.length; i++) {
+        const a = adj[i];
+        if (a.other in prev) continue;
+        // dir "out" 表示 cur 是 rel.s、other 是 rel.t；"in" 反之
+        prev[a.other] = { from: cur, r: a.r, forward: (a.dir === "out"), rel: a.rel };
+        if (Object.keys(prev).length > 2000) break; // 安全上限（实体总量小）
+        q.push(a.other);
+      }
+    }
+    if (!hit) return null;
+    const steps = [];
+    let node = endId;
+    while (prev[node]) {
+      const pe = prev[node];
+      steps.unshift({ from: pe.from, to: node, r: pe.r, forward: pe.forward, rel: pe.rel });
+      node = pe.from;
+    }
+    return steps;
+  }
+
+  function renderMsg(kind, html){
+    result.innerHTML = `<div class="rp-err rp-${kind}">${html}</div>`;
+  }
+  function clearResult(){ result.innerHTML = ""; }
+
+  function doFind(){
+    const sRaw = (inpStart.value || "").trim();
+    const eRaw = (inpEnd.value || "").trim();
+    if (!sRaw && !eRaw) { renderMsg("empty", "请填写起点与终点。"); return; }
+    if (!sRaw) { renderMsg("empty", "请填写起点。"); return; }
+    if (!eRaw) { renderMsg("empty", "请填写终点。"); return; }
+    const sid = NAME_TO_ID[sRaw];
+    const tid = NAME_TO_ID[eRaw];
+    if (!sid && !tid) {
+      renderMsg("unknown", `起点“${esc(sRaw)}”与终点“${esc(eRaw)}”在图谱中都不存在。`); return;
+    }
+    if (!sid) { renderMsg("unknown", `起点“${esc(sRaw)}”在图谱中不存在。`); return; }
+    if (!tid) { renderMsg("unknown", `终点“${esc(eRaw)}”在图谱中不存在。`); return; }
+    if (sid === tid) { renderMsg("same", "起点与终点相同，请选择不同实体。"); return; }
+
+    let steps;
+    try { steps = bfsRelPath(sid, tid); }
+    catch (err) { renderMsg("error", "路径搜索出错，请稍后再试。"); return; }
+    if (!steps) { renderMsg("disconnected", "未找到连接路径：当前关系资料中该两实体暂无关联链。"); return; }
+    if (!steps.length) { renderMsg("same", "起点与终点相同，请选择不同实体。"); return; }
+
+    // 渲染链条
+    const hops = steps.length;
+    let html = `<div class="rp-hops">相隔 <b>${hops}</b> 跳 · 最短关系链：</div>`;
+    html += `<div class="rp-line">`;
+    html += `<button type="button" class="rp-name" data-id="${steps[0].from}">${esc(BY_ID[steps[0].from].name)}</button>`;
+    for (const st of steps) {
+      const relName = st.r;
+      const arrow = st.forward
+        ? `<span class="rp-edge">—<b>${esc(relName)}</b>→</span>`
+        : `<span class="rp-edge">←<b>${esc(relName)}</b>—</span>`;
+      html += arrow;
+      html += `<button type="button" class="rp-name" data-id="${st.to}">${esc(BY_ID[st.to].name)}</button>`;
+    }
+    html += `</div>`;
+    html += `<p class="rp-note">仅表示现有资料中的关联链，不代表因果或史实结论。</p>`;
+    result.innerHTML = html;
+
+    // 绑定点击：进入详情（关对话框 → 选择实体 → 打开抽屉）
+    result.querySelectorAll(".rp-name").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.id;
+        closeRelPath(false);
+        try {
+          select(id, { source: "graph", depth: 1 });
+        } catch(_){}
+        try {
+          openDetail(id);
+        } catch(_){}
+      });
+    });
+  }
+
+  function doSwap(){
+    const a = inpStart.value, b = inpEnd.value;
+    inpStart.value = b; inpEnd.value = a;
+    inpStart.focus();
+  }
+
+  if (btnOpen) btnOpen.addEventListener("click", openRelPath);
+  if (btnFind) btnFind.addEventListener("click", doFind);
+  if (btnSwap) btnSwap.addEventListener("click", doSwap);
+  if (btnClose) btnClose.addEventListener("click", () => closeRelPath(true));
+  if (btnDismiss) btnDismiss.addEventListener("click", () => closeRelPath(true));
+  if (mask) mask.addEventListener("click", () => closeRelPath(true));
+  [inpStart, inpEnd].forEach(inp => {
+    if (!inp) return;
+    inp.addEventListener("keydown", ev => {
+      if (ev.key === "Enter") { ev.preventDefault(); doFind(); }
+    });
+  });
+  dlg.addEventListener("keydown", ev => {
+    if (ev.key === "Escape") { ev.stopPropagation(); ev.preventDefault(); closeRelPath(true); return; }
+    trapFocus(dlg, ev);
+  });
+})();
+

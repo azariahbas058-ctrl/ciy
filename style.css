@@ -856,3 +856,35 @@ body.projector .d-desc { font-size: 16px; }
   .roam-bar .play-btn { padding: 3px 7px; }
   .roam-bar .ghost-btn { padding: 2px 5px; font-size: 9px; }
 }
+
+
+/* ═════ V25.0 关系路径探索器对话框 ═════ */
+.relpath-mask{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:55}
+.relpath-mask[hidden]{display:none}
+.relpath-dialog{position:fixed;z-index:60;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);max-height:min(88vh,760px);overflow:auto;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:22px 24px;box-shadow:0 12px 44px rgba(0,0,0,.5)}
+.relpath-dialog[hidden]{display:none}
+.relpath-close{position:absolute;top:10px;right:10px;background:none;border:none;color:var(--ink-dim);font-size:18px;cursor:pointer;min-width:44px;min-height:44px;line-height:1}
+.relpath-close:hover{color:var(--ink)}
+.relpath-title{color:var(--gold);font-size:18px;letter-spacing:2px;margin-bottom:6px}
+.relpath-tip{font-size:12px;color:var(--ink-dim);line-height:1.6;margin-bottom:14px}
+.relpath-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.relpath-field{display:flex;flex-direction:column;gap:4px;flex:1 1 160px;min-width:0}
+.relpath-lab{font-size:12px;color:var(--ink-dim)}
+.relpath-field input{width:100%;min-width:0;background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:8px 10px;font-size:14px;outline:none;min-height:40px}
+.relpath-field input:focus{border-color:var(--gold)}
+.relpath-swap{flex:0 0 auto;min-height:40px;padding:0 12px;font-size:16px;cursor:pointer}
+.relpath-find{flex:0 0 auto;min-height:40px;padding:0 16px;border-radius:6px;cursor:pointer;font-size:14px;background:var(--gold);border:1px solid var(--gold);color:#241c0e;font-weight:600}
+.relpath-result{margin-top:16px;font-size:14px;line-height:1.9}
+.relpath-result .rp-hops{font-size:13px;color:var(--teal);margin-bottom:6px}
+.relpath-result .rp-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+.relpath-result .rp-name{font:inherit;color:var(--gold);background:none;border:none;border-bottom:1px dashed rgba(212,162,78,.6);padding:1px 2px;cursor:pointer;min-height:28px}
+.relpath-result .rp-name:hover,.relpath-result .rp-name:focus-visible{color:#f0cf8f;border-bottom-color:#f0cf8f}
+.relpath-result .rp-edge{color:var(--ink-dim);font-size:13px;white-space:nowrap}
+.relpath-result .rp-edge b{color:var(--crimson);font-weight:600}
+.relpath-result .rp-note{margin-top:10px;font-size:11px;color:var(--ink-dim);opacity:.85}
+.relpath-result .rp-err{color:var(--crimson);font-size:13px;line-height:1.7}
+.relpath-actions{margin-top:16px}
+.relpath-actions button{min-height:40px;padding:0 18px;border-radius:6px;cursor:pointer;font-size:14px;background:var(--panel);border:1px solid var(--line);color:var(--ink-dim)}
+.relpath-actions button:hover{color:var(--ink);border-color:var(--gold)}
+@media(max-width:520px){.relpath-dialog{padding:18px 16px}.relpath-form{gap:8px}.relpath-field{flex:1 1 100%}.relpath-swap{align-self:center}.relpath-find{flex:1 1 100%}}
+@media(max-width:375px){.relpath-dialog{width:96vw;padding:16px 12px}.relpath-title{font-size:16px}}

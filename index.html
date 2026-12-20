@@ -21,7 +21,7 @@
 <link rel="alternate icon" href="favicon.ico">
 <link rel="preload" href="fonts/hx-serif.woff2?v=55" as="font" crossorigin>
 <link rel="stylesheet" href="fonts.css?v=55">
-<link rel="stylesheet" href="style.css?v=78">
+<link rel="stylesheet" href="style.css?v=79">
 </head>
 <body>
 <header class="topbar">
@@ -72,6 +72,7 @@
         <button id="graph-zoom-out" class="ghost-btn" aria-label="缩小">－</button>
         <button id="graph-fit" class="ghost-btn">适配</button>
         <button id="graph-reset" class="ghost-btn">重置</button>
+        <button id="btn-rel-path" class="ghost-btn" type="button">关系路径</button>
       </div>
       <span class="hint">拖拽节点 · 滚轮/双指缩放 · 点击查看详情 · 点时间轴切时代</span>
     </div>
@@ -351,6 +352,23 @@
   </div>
 </div>
 
+<!-- ═══ V25.0 关系路径探索器对话框 ═══ -->
+<div class="relpath-mask" id="relpath-mask" hidden></div>
+<div class="relpath-dialog" id="relpath-dialog" role="dialog" aria-modal="true" aria-labelledby="relpath-title" hidden>
+  <button class="relpath-close" id="relpath-close" type="button" aria-label="关闭">✕</button>
+  <h2 class="relpath-title" id="relpath-title">关系路径探索</h2>
+  <p class="relpath-tip">在现有 259 条关系上求两实体之间的最短关联链（无向 BFS，方向按原始 s→t 显示）。</p>
+  <div class="relpath-form">
+    <label class="relpath-field"><span class="relpath-lab">起点</span><input id="relpath-start" type="text" list="relpath-names" autocomplete="off" placeholder="输入实体全名，如：孔子"></label>
+    <button class="relpath-swap ghost-btn" id="relpath-swap" type="button" aria-label="交换起点与终点" title="交换起点与终点">⇄</button>
+    <label class="relpath-field"><span class="relpath-lab">终点</span><input id="relpath-end" type="text" list="relpath-names" autocomplete="off" placeholder="输入实体全名，如：秦始皇"></label>
+    <button class="relpath-find primary" id="relpath-find" type="button">查找路径</button>
+  </div>
+  <datalist id="relpath-names"></datalist>
+  <div class="relpath-result" id="relpath-result" aria-live="polite"></div>
+  <div class="relpath-actions"><button id="relpath-dismiss" type="button" class="ghost-btn">关闭</button></div>
+</div>
+
 <!-- ═══ 全局详情抽屉 ═══ -->
 <aside class="drawer" id="drawer" inert role="dialog" aria-modal="true" aria-label="实体详情">
   <button class="drawer-close" id="drawer-close" aria-label="关闭">✕</button>
@@ -368,7 +386,7 @@
 <script src="terrain3d.js?v=77"></script>
 <script src="roam3d.js?v=80"></script>
 <script src="visual.js?v=55"></script>
-<script src="app.js?v=79"></script>
+<script src="app.js?v=80"></script>
 <script src="chronicle.js?v=55"></script>
 </body>
 </html>
