@@ -329,8 +329,15 @@ window.Terrain3D = (function () {
       c *= mix(vec3(1.0), uDark, steepG);
       // v41 §2.2：DEM bbox 外 2.5° 羽化融入海面（在雾前，与外侧海面同管线衔接）
       float dEdge = min(min(vLL.x - uDEMB.x, uDEMB.z - vLL.x), min(vLL.y - uDEMB.y, uDEMB.w - vLL.y));
-      float edgeFade = smoothstep(0.0, 3.0, dEdge); // v42 §5.2：羽化 2.5→3.0（60E 边切中亚陆地，窄了见刀切）
-      if (edgeFade < 0.02) discard;
+      float edgeFade = smoothstep(0.0, 3.0, dEdge);
+      // V25.2：西北数据边缘用相乘的平滑权重消除直角，东、南沿用原范围。
+      float west = vLL.x - uDEMB.x;
+      float north = uDEMB.w - vLL.y;
+      float nw = 1.0 - smoothstep(8.0, 48.0, west);
+      float wx = smoothstep(0.0, 5.0 + 5.0 * smoothstep(26.0, 52.0, vLL.y), west);
+      float wy = smoothstep(0.0, 3.0 + 5.0 * nw, north);
+      edgeFade = min(edgeFade, wx * wy);
+      if (edgeFade <= 0.0) discard;
       c = mix(uSeaG, c, edgeFade);
       float dn = length(vW - uEye);
       float fog = smoothstep(uFog.x, uFog.y, dn);
@@ -385,10 +392,33 @@ window.Terrain3D = (function () {
   }
 
   /* v23 任务B：R=高程（双线性升采样到 surfN²）G=脊线残差 → 片元 3 采样同时取双梯度 */
+  // V25.2：DEM 网格上估算离岸距离，海深仅用于辅助分色（-500m 截断）。
+  function shoreWeights() {
+    const a = new Float32Array(elev.length);
+    for (let i = 0; i < a.length; i++) a[i] = elev[i] > 0 ? 0 : 16;
+    for (const dir of [1, -1]) {
+      for (let i = dir > 0 ? 0 : a.length - 1; i >= 0 && i < a.length; i += dir) {
+        if (!a[i]) continue;
+        const x = i % cols, up = i - dir * cols;
+        if (x !== (dir > 0 ? 0 : cols - 1)) a[i] = Math.min(a[i], a[i - dir] + 1);
+        if (up < 0 || up >= a.length) continue;
+        a[i] = Math.min(a[i], a[up] + 1,
+          x ? a[up - 1] + 1.414 : 16, x + 1 < cols ? a[up + 1] + 1.414 : 16);
+      }
+    }
+    for (let i = 0; i < a.length; i++) {
+      const d = Math.min(1, a[i] / 16);
+      const near = (1 - d) * (1 - d);
+      const shallow = Math.max(0, 1 + Math.min(0, elev[i]) / 220);
+      a[i] = near * (0.68 * near + 0.32 * shallow);
+    }
+    return a;
+  }
   function buildSurfTex() {
     if (!gl || !demBytes) return;
     const N = detailN || 640;
     surfN = N;
+    const shore = shoreWeights();
     const px = new Uint8Array(N * N * 4);
     for (let j = 0; j < N; j++) {
       const fy = j / (N - 1) * (rows - 1);
@@ -401,7 +431,11 @@ window.Terrain3D = (function () {
         const o = (j * N + i) * 4;
         px[o] = Math.round(a * (1 - ty) + b * ty);
         px[o + 1] = detailBytes ? detailBytes[j * N + i] : 128;
-        px[o + 2] = 0; px[o + 3] = 255;
+        const k = y0 * cols + x0;
+        const top = shore[k] * (1 - tx) + shore[k + 1] * tx;
+        const bottom = shore[k + cols] * (1 - tx) + shore[k + cols + 1] * tx;
+        px[o + 2] = Math.round(255 * (top * (1 - ty) + bottom * ty));
+        px[o + 3] = 255;
       }
     }
     surfTex = gl.createTexture();
@@ -1607,8 +1641,14 @@ window.Terrain3D = (function () {
        void main(){ vW = aPos; gl_Position = uVP * vec4(aPos, 1.0); }`,
       `precision mediump float; varying vec3 vW;
        uniform vec3 uSea; uniform vec3 uEye; uniform float uFar;
+       uniform sampler2D uShore;
+       uniform vec4 uSeaUV;
        void main(){
-         vec3 c = uSea;                                    // 纯海色，绝不 mix 到雾色
+         vec2 uv = vW.xz * uSeaUV.xy + uSeaUV.zw;
+         vec2 bounds = min(uv, 1.0 - uv) * vec2(90.0, 50.0);
+         float coverage = smoothstep(0.0, 3.0, min(bounds.x, bounds.y));
+         float nearLand = texture2D(uShore, uv).b * coverage;
+         vec3 c = uSea + vec3(0.125, 0.108, 0.078) * nearLand;
          float d = distance(vW, uEye);
          c = mix(c, c * 1.06, smoothstep(uFar * 0.5, uFar, d)); // 远处最多提亮 6%
          gl_FragColor = vec4(c, 1.0); }`);
@@ -1757,10 +1797,14 @@ window.Terrain3D = (function () {
     reportLOD(useMask);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
     if (!terrainBuf) return;
-    if (seaProg && window.__LAYER.sea !== 0) { // v42 §4：海平面（远→近第一位，深度开+写；海与地形各自收尾）
+    if (seaProg && window.__LAYER.sea !== 0) { // 海面先绘制，随后地形覆盖陆地
       gl.enable(gl.DEPTH_TEST);
       gl.depthMask(true);
       gl.useProgram(seaProg);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, surfTex);
+      gl.uniform1i(gl.getUniformLocation(seaProg, "uShore"), 0);
+      gl.uniform4f(gl.getUniformLocation(seaProg, "uSeaUV"), 1 / (90 * SX), 1 / (50 * SZ), 0.5, 0.5);
       gl.uniformMatrix4fv(gl.getUniformLocation(seaProg, "uVP"), false, viewProj);
       gl.uniform3fv(gl.getUniformLocation(seaProg, "uSea"), SEA_ADJ); // 与地形羽化目标同一常量（uSeaG 同源）
       const se = eyePos();
@@ -1845,7 +1889,7 @@ window.Terrain3D = (function () {
         gl.drawArrays(gl.TRIANGLES, 0, nLake);
         if (lakeEdgeBuf && nLakeEdge) drawLines(lakeEdgeBuf, nLakeEdge, [230 / 255, 245 / 255, 245 / 255, 0.5], 1); // v40 §6.4 亮边
       }
-      if (window.__LAYER.coast && coastBuf && nCoast) drawLines(coastBuf, nCoast, [0.90, 0.95, 0.95, 0.5], 1);
+      if (window.__LAYER.coast && coastBuf && nCoast) drawLines(coastBuf, nCoast, [0.84, 0.92, 0.87, 0.32], 1);
       if (window.__LAYER.rivers && wideProg && nWideMain + nWideTrib + nWideLow > 0) {
         // v33 任务3：屏幕恒定像素宽河线（1.6/1.0 CSS px，与缩放无关）
         gl.useProgram(wideProg);
