@@ -1922,7 +1922,9 @@ window.Terrain3D = (function () {
         const riverAlpha = (dist, near, far) => dist <= 25 ? near : (dist >= 84 ? far : near + (dist - 25) / (84 - 25) * (far - near)); // v43 §3：两档线性，只改 α 不改线宽
         drawW(wideLowBuf, nWideLow, [1, 1, 1, riverAlpha(camera.dist, 0.45, 0.38)], camera.dist < 25 ? 0.8 : 0); // v41 §6：近景 0.8px；远景仍剔除
         drawW(wideTribBuf, nWideTrib, [1, 1, 1, riverAlpha(camera.dist, 0.62, 0.55)], camera.dist < 45 ? (camera.dist < 25 ? 1.1 : 0.9) : 0); // v41 §6：支流 1.1px
-        drawW(wideMainBuf, nWideMain, [1, 1, 1, riverAlpha(camera.dist, 0.75, 0.68)], camera.dist < 25 ? 1.6 : 1.4); // v43：全览干流 0.62→0.68 加重
+        // V25.5 Q8：远景干流由纯白过渡到淡青柔白，保留近景原色、透明度和线宽。
+        const riverFar = Math.max(0, Math.min(1, (camera.dist - 45) / 39));
+        drawW(wideMainBuf, nWideMain, [1 - 0.080 * riverFar, 1 - 0.045 * riverFar, 1 - 0.025 * riverFar, riverAlpha(camera.dist, 0.75, 0.68)], camera.dist < 25 ? 1.6 : 1.4);
       } else if (window.__LAYER.rivers) {
         if (riverTribBuf && nTrib) drawLines(riverTribBuf, nTrib, [1, 1, 1, 0.55], 1.0); // 旧自绘线兜底
         if (riverMainBuf && nMain) drawLines(riverMainBuf, nMain, [1, 1, 1, 0.72], 1.6);
