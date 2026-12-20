@@ -212,8 +212,10 @@ window.Terrain3D = (function () {
         float stepH = eH < 1200.0 ? 200.0 : 500.0;
         float g = eH / stepH;
         float dd = abs(fract(g + 0.5) - 0.5);
-        float aa = fwidth(g) * 1.5 + 0.01;
+        float density = fwidth(g);
+        float aa = density * 1.5 + 0.01;
         float line = 1.0 - smoothstep(0.0, aa, dd);
+        line *= 1.0 - smoothstep(0.12, 0.40, density);
         c *= 1.0 - 0.10 * line;
       }` : "";
     return head + `
