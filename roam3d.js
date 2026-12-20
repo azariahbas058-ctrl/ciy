@@ -702,6 +702,10 @@ window.Roam3D = (function () {
       chipEl.textContent = "地形细节已就绪";
       chipEl.classList.add("done");
     }
+    else if (d.patchstage === "fallback") {
+      chipEl.textContent = d.patch === "on" ? "地形已显示 · 局部使用父级地形" : "细节暂不可用 · 已显示基础地形";
+      chipEl.classList.add("done");
+    }
     else if (d.patchstage === "provisional") {
       chipEl.textContent = "父级地形可用·细化加载中 " + (d.loadpct || 0) + "%";
       chipEl.classList.remove("done");

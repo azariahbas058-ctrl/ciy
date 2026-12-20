@@ -353,7 +353,7 @@ window.Terrain3D = (function () {
   /* v30 任务3：掩码直接用补丁自身几何写 stencil（REPLACE 1，colorMask/depth 关）。
      足迹与补丁精确一致：四角直弦会过覆盖露清屏色黑带，边界环扇形在凹投影处仍会溢覆盖。 */
   function setupRegionStencil() {
-    const list = patchPrev ? [patchPrev, patch] : [patch];
+    const list = [patch]; // 仅完全不透明的当前补丁可挖空底图
     gl.useProgram(prog);
     gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uVP"), false, viewProj);
     const aPos = gl.getAttribLocation(prog, "aPos"), aE = gl.getAttribLocation(prog, "aE");
@@ -362,7 +362,7 @@ window.Terrain3D = (function () {
     gl.colorMask(false, false, false, false);
     gl.enable(gl.STENCIL_TEST);
     gl.stencilFunc(gl.ALWAYS, 1, 255);
-    gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); // 并集：旧+新各写 1
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); // 只写当前补丁
     for (const p of list) {
       if (!p) continue;
       gl.bindBuffer(gl.ARRAY_BUFFER, p.buf);
@@ -768,7 +768,11 @@ window.Terrain3D = (function () {
   const tileTrace = [];
   const lastErr = { code: "", at: 0 }; // P1 诊断：每瓦耗时样本 + 末次错误
   let patchMissingCount = 0; // V16：当前补丁未就绪瓦片数（>0 = 核心阶段，loadpct 封顶 85）
-  let lastFailedViewportKey = "", lastFailedAt = 0;
+  let retryTimer = 0, patchBlending = false;
+  function cancelRecovery() {
+    clearTimeout(retryTimer);
+    retryTimer = 0;
+  }
   const tileKey = (z, x, y) => z + "/" + x + "/" + y;
   const cacheLimit = () => (MOBILE || SOFTWARE || Number(navigator.deviceMemory || 4) <= 2) ? 24 : MAX_TILES;
   function isLiveSession(sess) {
@@ -790,7 +794,7 @@ window.Terrain3D = (function () {
      覆盖外不发请求 → 零 404，采样降父级；z6–z9 清单初始化预载（合计约 1.2KB），z10 懒加载。 */
   const covers = {}, coverP = {};
   function coverReady(z) {
-    if (!coverP[z]) coverP[z] = fetch("tiles/" + z + "/index.json")
+    if (!coverP[z]) coverP[z] = fetch("tiles/" + z + "/index.json", { signal: window.AbortSignal?.timeout?.(9000) })
       .then(r => (r.ok ? r.json() : []))
       .then(a => { covers[z] = new Set(a); notifyTileProgress(); })
       .catch(() => { covers[z] = new Set(); notifyTileProgress(); });
@@ -845,10 +849,8 @@ window.Terrain3D = (function () {
     });
   }
   function loadTile(z, x, y) {
-    if (z === 10 && !covers[10]) {
-      noteTile(z, x, y, "skip", 0);
-      return Promise.resolve(null); // v29：清单未就绪不发 z10 请求
-    }
+    // 清单迟到时同样执行覆盖检查，避免把未确认的边缘格当作 URL 请求。
+    if (!covers[z]) return coverReady(z).then(() => loadTile(z, x, y));
     if (covers[z] && !hasTile(z, x, y)) {
       noteTile(z, x, y, "skip", 0);
       return Promise.resolve(null); // v29：覆盖外零请求
@@ -985,6 +987,13 @@ window.Terrain3D = (function () {
            !hasTile(want, Math.floor((clng - 60) / T_SPAN[want]), Math.floor((55 - clat) / T_SPAN[want]))) want--;
     lodLevel = want;
     if (want === 6) {
+      if (activeViewportKey) {
+        cancelRecovery();
+        activeViewportKey = "";
+        tileQueue = tileQueue.filter(job => !job.buildId);
+        loadSess = { id: 0, stage: "base", need: 0, done: 0 };
+        patchMissingCount = loadProgMax = 0;
+      }
       if (patch && !patch.fadeOut) patch.fadeOut = now;
       lodBusyKey = null;
       return;
@@ -993,6 +1002,11 @@ window.Terrain3D = (function () {
     if (!g) { lodLevel = patch ? patch.z : want - 1; return; } // v40：本级放不下（瓦片超 48）→ 标为实际在用级别，不谎报
     // V14.3：预取不在建补丁前进行（见 reuse 分支），避免慢网下 need 瓦片被挤到队尾
     const key = want + ":" + g.need.map(t => t.join(",")).join(";");
+    // 先等待目标级及父级的覆盖清单。完成回调会唤醒渲染。
+    if (!covers[want] || !covers[want - 1]) {
+      coverReady(want); coverReady(want - 1);
+      return;
+    }
     // V22：z7 父级优先入队，z8 need 同时并发。
     const needAll = [];
     const parentNeed = [];
@@ -1013,44 +1027,37 @@ window.Terrain3D = (function () {
       const dy = (t[1] + 0.5) * span - (55 - clat);
       return dx * dx + dy * dy;
     };
-    const ownSorted = g.need.slice().sort((a, b) => tileDistance(a) - tileDistance(b));
-    parentNeed.forEach(([x, y]) => needAll.push([x, y, want - 1]));
+    const ownSorted = g.need.filter(([x, y]) => hasTile(want, x, y)).sort((a, b) => tileDistance(a) - tileDistance(b));
+    parentNeed.forEach(([x, y]) => { if (hasTile(want - 1, x, y)) needAll.push([x, y, want - 1]); });
     ownSorted.forEach(([x, y]) => needAll.push([x, y]));
-    if (patch && patch.key === key) {
-      if (patch.fadeOut) { patch.fadeOut = 0; patch.t0 = now; return; }
-      // 同一批瓦片、区域漂移不大 → 不重建（省 CPU，避免拖动时抖动）
-      const span = T_SPAN[want];
-      const drift = Math.max(Math.abs(patch.region[0] - g.region[0]), Math.abs(patch.region[2] - g.region[2]),
-                             Math.abs(patch.region[1] - g.region[1]), Math.abs(patch.region[3] - g.region[3]));
-      if (drift < span * 0.2) {
-        // 但若建补丁时缺失、现已到位的瓦片（升级/父级→本级）→ 强制重建一次，自动收敛到细层级（不靠滚轮/拖拽）
-        const upgraded = patch.missing && patch.missing.some(k => tileCache.has(k) || tileMiss.has(k));
-        if (!upgraded) { prefetchNeighbours(want, now); return; } // V14.3：补丁已完成才预取邻居
-        patch.missing = null; // 触发本次重建，重建后按新 bytesMap 重算 missing
+    if (lodBusyKey === key) return;
+    if (activeViewportKey === key && loadSess.region) {
+      const drift = Math.max(...g.region.map((v, i) => Math.abs(v - loadSess.region[i])));
+      if (drift < T_SPAN[want] * 0.2) {
+        if (loadSess.full) prefetchNeighbours(want, now);
+        // 同视口的失败和迟到回包由本会话处理，不从渲染循环反复重建。
+        if (loadSess.full || loadSess.stage === "fallback") return;
       }
     }
-    if (lastFailedViewportKey === key && now - lastFailedAt < 5000) return;
-    if (lodBusyKey === key) return;
-
+    cancelRecovery();
     const buildId = ++buildSeq;
     const viewportKey = key;
     activeBuildId = buildId;
     activeViewportKey = viewportKey;
-    lastFailedViewportKey = "";
     // 取消旧 build 尚未入网的队列项，保留无 buildId 的预取项。
     tileQueue = tileQueue.filter(job => !job.buildId || job.buildId === buildId);
     lodBusyKey = key;
 
     const bytesMap = new Map();
     const sess = loadSess = {
-      id: buildId, key, viewportKey, need: 0, done: 0,
+      id: buildId, key, viewportKey, region: g.region, retry: 0, outside: g.need.length - ownSorted.length, need: 0, done: 0,
       built: false, full: false, provisional: false,
       failed: false, failedCount: 0, stage: "queued",
       remaining: new Set()
     };
     const seenKeys = new Set();
     const ownKeys = g.need.map(([x, y]) => tileKey(want, x, y));
-    const parentKeys = parentNeed.map(([x, y]) => tileKey(want - 1, x, y));
+    const parentKeys = parentNeed.filter(([x, y]) => hasTile(want - 1, x, y)).map(([x, y]) => tileKey(want - 1, x, y));
     const coreKeys = ownSorted
       .slice(0, Math.min(6, ownSorted.length))
       .map(([x, y]) => tileKey(want, x, y));
@@ -1066,7 +1073,10 @@ window.Terrain3D = (function () {
     const doBuild = (final, provisional = false, allowCoarseGaps = false) => {
       if (!isLiveSession(sess)) return;
       if (final && sess.remaining.size) return;
-      const built = buildPatch(
+      const missingKeys = ownKeys.filter(k => !bytesMap.has(k));
+      const gaps = missingKeys.some(k => !bytesMap.has(parentOf(k)));
+      // 父级也缺失时，终态直接显示底图，不留旧补丁。
+      const built = !(final && gaps) && buildPatch(
         want,
         g.need,
         bytesMap,
@@ -1075,8 +1085,6 @@ window.Terrain3D = (function () {
         key,
         allowCoarseGaps
       );
-      const missingKeys = ownKeys.filter(k => !bytesMap.has(k));
-      if (built && patch) patch.missing = missingKeys;
       patchMissingCount = missingKeys.length;
 
       if (!final) {
@@ -1095,21 +1103,70 @@ window.Terrain3D = (function () {
         return true;
       }
 
-      const fineReady = !!built && patchFine >= 0.999;
+      const fineReady = !!built && !missingKeys.length && patchFine >= 0.999;
       sess.built = !!built;
       sess.full = fineReady;
       sess.provisional = false;
       sess.failed = !fineReady;
       sess.stage = fineReady ? "full" : "fallback";
+      _diagT = -Infinity;
       if (patch) patch.provisional = false;
-      if (!fineReady) {
-        lastFailedViewportKey = key;
-        lastFailedAt = performance.now();
+      if (!built) {
+        if (patchPrev) delPatch(patchPrev);
+        if (patch) delPatch(patch);
+        patchPrev = patch = null;
+        patchFine = 0;
+        patchBlending = false;
       }
+      if (!fineReady) scheduleRecovery(missingKeys);
+      notifyTileProgress();
       // 只有当前 build 完成或明确失败时才释放 busy 锁。
       lodBusyKey = null;
       return fineReady;
     };
+
+    function parentOf(k) {
+      const [z, x, y] = k.split("/").map(Number);
+      return tileKey(z - 1, x >> 1, y >> 1);
+    }
+    function scheduleRecovery(missing) {
+      const todo = new Set();
+      for (const k of missing) {
+        for (const id of [k, parentOf(k)]) {
+          const [z, x, y] = id.split("/").map(Number);
+          if (!bytesMap.has(id) && (!covers[z] || hasTile(z, x, y))) todo.add(id);
+        }
+      }
+      // 清单外不请求。最多两次后台补齐，不重置前台进度、不重新请求已到位瓦片。
+      if (!todo.size) return;
+      if (sess.retry >= 2) {
+        // 看门狗结束队列任务后，底层下载仍可能成功。只接收本会话尚缺的迟到结果。
+        const late = [...todo].filter(id => tileInflight.has(id));
+        if (late.length) Promise.all(late.map(id => tileInflight.get(id).catch(() => null))).then(values => {
+          if (!isLiveSession(sess) || !values.some(Boolean)) return;
+          values.forEach((v, i) => { if (v) bytesMap.set(late[i], v); });
+          doBuild(true);
+        });
+        return;
+      }
+      retryTimer = setTimeout(() => {
+        if (!isLiveSession(sess) || sess.full) return;
+        sess.retry++;
+        let pending = todo.size, changed = false;
+        for (const id of todo) {
+          const [z, x, y] = id.split("/").map(Number);
+          tileMiss.delete(id);
+          tileQueue.push({ buildId, z, x, y, finish(v) {
+            if (!isLiveSession(sess)) return;
+            if (v) { bytesMap.set(id, v); changed = true; }
+            if (--pending) return;
+            if (changed) doBuild(true);
+            else { scheduleRecovery(missing); notifyTileProgress(); }
+          } });
+        }
+        pump();
+      }, sess.retry ? 6000 : 2000);
+    }
 
     const readyCount = keys => keys.reduce((n, k) => n + (bytesMap.has(k) ? 1 : 0), 0);
     const parentReadyCount = () => readyCount(parentKeys);
@@ -1391,12 +1448,13 @@ window.Terrain3D = (function () {
     gl.uniform1f(u("uAlpha"), 1);
   }
   function drawPatch(now, masked) {
+    patchBlending = !!patch && !patch.fadeOut && now - patch.t0 < 200;
     if (patchPrev) {
       if (!patch || patch.fadeOut) { delPatch(patchPrev); patchPrev = null; }
       else {
         const k = Math.min(1, (now - patch.t0) / 200);
         if (k >= 1) { delPatch(patchPrev); patchPrev = null; }
-        else drawOne(patchPrev, 1 - k, masked); // v30：并集掩码下旧补丁带掩码叠绘
+        else drawOne(patchPrev, 1 - k, masked); // 淡入期间保留基础网格
       }
     }
     if (!patch) return;
@@ -1404,7 +1462,7 @@ window.Terrain3D = (function () {
     if (patch.fadeOut) {
       alpha = 1 - (now - patch.fadeOut) / 200;
       if (alpha <= 0) { delPatch(patch); patch = null; return; }
-    } else alpha = Math.min(1, (now - patch.t0) / 200);
+    } else alpha = Math.max(0, Math.min(1, (now - patch.t0) / 200));
     drawOne(patch, alpha, masked);
   }
 
@@ -1588,7 +1646,7 @@ window.Terrain3D = (function () {
      canvas.dataset.patch on|off      补丁是否在画
      canvas.dataset.tiles n           累计已加载瓦片数
      canvas.dataset.patchfine 0..1    补丁里取到真瓦片的顶点占比（1=全细，<1=含粗高程兜底） */
-  function reportLOD() {
+  function reportLOD(useMask) {
     if (!canvas) return;
     const on = !!patch && !patch.fadeOut;
     canvas.dataset.rendermode = renderMode;
@@ -1605,6 +1663,8 @@ window.Terrain3D = (function () {
     canvas.dataset.buildid = String(loadSess.id || 0);
     canvas.dataset.viewportkey = String(loadSess.viewportKey || "");
     canvas.dataset.patchstage = stage;
+    canvas.dataset.patchoutside = String(loadSess.outside || 0);
+    canvas.dataset.patchretry = String(loadSess.retry || 0);
     canvas.dataset.stage = stage;
     canvas.dataset.patchmissing = String(patchMissingCount);
     canvas.dataset.stagedone = String(loadSess.done); canvas.dataset.stageneed = String(loadSess.need); // V19 diag
@@ -1617,8 +1677,8 @@ window.Terrain3D = (function () {
       const tileFrac = needNow ? doneNow / needNow : 0;
       const pfNow = patchFine; // 已构建补丁的淡入完成度 0..1
       let pct;
-      if (lodLevel <= 6 && !patch) {
-        pct = 100; // 概览无需细补丁
+      if (s.stage === "fallback" || lodLevel <= 6) {
+        pct = 100; // 前台结算完成，精细度另看 patchready/patchfine
       } else {
         // 会话 key 变化：仅当上一段已到达 100（完成）时才重置为 0；同一次导航飞行中 LOD 步进保持进度单调不回退
         // 新 build 且上一 build 已经 100% 时才重置显示进度；同 build 内保持单调，新 build 不继承旧会话的 100%。
@@ -1639,13 +1699,14 @@ window.Terrain3D = (function () {
       canvas.dataset.loadneed = String(needNow);
       canvas.dataset.patchready =
         (loadSess.stage === "full" && loadSess.full && pct >= 100) ? "1" : "0";
+
       updateDiag(pct, needNow);
     }
     canvas.dataset.hi = hiMix > 0.5 ? "on" : (hiReady ? "fade" : "off"); // v33 任务2 观测
     canvas.dataset.vmax = meshMaxY.toFixed(2) + "/" + patchMaxY.toFixed(2); // v34：base/patch 顶点最大 y
     canvas.dataset.nanv = meshNaN + "/" + patchNaN;
     canvas.dataset.himix = hiMix.toFixed(2);
-    canvas.dataset.mask = (patch && !patch.fadeOut && (patchPrev || (performance.now() - patch.t0) >= 200)) ? "1" : "0"; // v34 观测
+    canvas.dataset.mask = useMask ? "1" : "0";
     canvas.dataset.pspan = patch ? ((patch.region[2] - patch.region[0]).toFixed(1) + "x" + (patch.region[3] - patch.region[1]).toFixed(1)) : "-";
     if (patchSat) canvas.dataset.psat = "r255:" + patchSat.r255 + "/r0:" + patchSat.r0 + "/relief:" + Math.round(patchSat.relief) + "m"; // v35 饱和观测
     if (lodLevel !== lodLog) {
@@ -1670,10 +1731,10 @@ window.Terrain3D = (function () {
       "build " + (loadSess.id || 0) + " | stage " + (loadSess.stage || "base") + "\n" +
       "viewport " + String(loadSess.viewportKey || "").slice(0, 96) + "\n" +
       "remaining " + (loadSess.remaining ? loadSess.remaining.size : 0) +
-        " | failed " + (loadSess.failedCount || 0) + "\n" +
+        " | outside " + (loadSess.outside || 0) + " | failed " + (loadSess.failedCount || 0) + "\n" +
       "tileQueue " + tileQueue.length + " | active " + tileActive + "\n" +
       "need " + need + " done " + (loadSess.done) + " | loadpct " + pct + "%\n" +
-      "lod " + lodLevel + " | patchFine " + patchFine.toFixed(2) + " rdy " + (pct >= 100 ? 1 : 0) + "\n" +
+      "lod " + lodLevel + " | patchFine " + patchFine.toFixed(2) + " rdy " + canvas.dataset.patchready + "\n" +
       "tilesLoaded " + tileLoaded + " cache " + hit + "/" + cacheLimit() + " miss " + tileMiss.size + "\n" +
       "RTT p50 " + Math.round(pc(0.5)) + "ms p90 " + Math.round(pc(0.9)) + "ms\n" +
       "lastErr " + (lastErr.code || "无") + (lastErr.at ? " (" + errAge + ")" : "") +
@@ -1686,7 +1747,10 @@ window.Terrain3D = (function () {
     if ((!patch || patch.fadeOut) && camera.dist < 25) camera.dist = 25; // v40：随 fov 覆盖等价（原 12）
     const now = performance.now();
     updateLOD(now);
-    reportLOD();
+    // 仅完全就绪并已淡入的本视口全精度补丁允许挖空底图。
+    const useMask = !!window.__LAYER.patch && !!patch && loadSess.full && patch.key === activeViewportKey &&
+      !patch.fadeOut && now - patch.t0 >= 200;
+    reportLOD(useMask);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
     if (!terrainBuf) return;
     if (seaProg && window.__LAYER.sea !== 0) { // v42 §4：海平面（远→近第一位，深度开+写；海与地形各自收尾）
@@ -1705,7 +1769,7 @@ window.Terrain3D = (function () {
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       gl.disableVertexAttribArray(sp);
     }
-    const masked = window.__LAYER.patch !== 0 && !!patch && !patch.fadeOut && (patchPrev || (now - patch.t0) >= 200) && setupRegionStencil(); // v40 阶段0：关补丁时不再挖空 base（矩阵测试修正）
+    const masked = useMask && setupRegionStencil();
     gl.useProgram(prog);
     const aPos = gl.getAttribLocation(prog, "aPos"), aE = gl.getAttribLocation(prog, "aE");
     gl.bindBuffer(gl.ARRAY_BUFFER, terrainBuf);
@@ -1829,7 +1893,7 @@ window.Terrain3D = (function () {
     get ready() { return ready; },
     get lodLevel() { return lodLevel; },
     get patchActive() { return !!patch && !patch.fadeOut; },
-    get patchFading() { return !!patch && !!patch.fadeOut; }, // V24.0.1：补丁淡出期间需继续出帧，否则停在覆盖全图的旧补丁帧
+    get patchFading() { return !!window.__LAYER.patch && !!patch && (!!patch.fadeOut || patchBlending); },
     /* v26 任务3兜底：补丁未就绪（off 或瓦片 <4）时缩放下限收到 12，不把 z6 网格摊给用户
        v29：就绪时放开到 5（z10 可用视距） */
     get zoomMin() { return (patch && !patch.fadeOut && tileLoaded >= 4) ? 10 : 25; }, // v40：随 fov 覆盖等价（原 5/12）
