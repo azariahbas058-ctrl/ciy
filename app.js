@@ -269,8 +269,14 @@ function markRelationUI() {
     }
     const targets = [...ids].map(id => BY_ID[id]).filter(Boolean);
     const visible = !!origin && targets.length > 0;
-    pathHint.replaceChildren();
-    if (visible) {
+    // 同一组关系重绘时保留原生按钮和键盘焦点。
+    const key = visible ? [origin.id, ...targets.map(t => t.id)].join("/") : "";
+    const changed = pathHint.dataset.path !== key;
+    if (changed) {
+      pathHint.dataset.path = key;
+      pathHint.replaceChildren();
+    }
+    if (visible && changed) {
       const label = document.createElement("span");
       label.className = "rel-path-label";
       label.textContent = `路径：${origin.name} → `;
@@ -380,10 +386,18 @@ $("fullscreen-btn").addEventListener("click", () => {
   const list = $("roam-list"), openBtn = $("roam-list-open");
   function setList(open) {
     list.classList.toggle("collapsed", !open);
+    list.inert = !open;
     openBtn.classList.toggle("hidden", open);
   }
-  $("roam-list-collapse").addEventListener("click", () => setList(false));
-  openBtn.addEventListener("click", () => setList(true));
+  $("roam-list-collapse").addEventListener("click", () => {
+    setList(false);
+    openBtn.focus();
+  });
+  openBtn.addEventListener("click", () => {
+    setList(true);
+    list.scrollTop = 0;
+    if (!focusRoamPath()) $("roam-list-collapse").focus({ preventScroll: true });
+  });
   setList(window.innerWidth >= 1100); // <1100px 默认收起
   $("roam-fullscreen").addEventListener("click", () => $("fullscreen-btn").click());
   // V21：移动端把全屏/沉浸并入"更多"菜单，转发到真实按钮（不重复逻辑）
@@ -463,23 +477,39 @@ function trapFocus(container, e) {
 /* ── 详情抽屉 ── */
 const drawer = $("drawer"), drawerMask = $("drawer-mask");
 let drawerReturnFocus = null;
-function closeDrawer() {
+function focusRoamPath() {
+  if (state.view !== "roam" || !state.focusId) return false;
+  const list = $("roam-list");
+  const link = list.querySelector(".rel-path-link");
+  if (!link || !list.getClientRects().length) return false;
+  if (list.inert) $("roam-list-open").focus();
+  else {
+    list.scrollTop = 0;
+    link.focus();
+  }
+  return true;
+}
+function closeDrawer(toPath = false) {
   drawer.classList.remove("open");
   drawerMask.classList.remove("show");
-  if (drawerReturnFocus && drawerReturnFocus.focus) drawerReturnFocus.focus();
+  drawer.inert = true;
+  const prev = drawerReturnFocus;
   drawerReturnFocus = null;
+  if (toPath && focusRoamPath()) return;
+  if (prev && prev !== document.body && !prev.closest("[inert]") && prev.getClientRects().length) prev.focus();
+  else $("tab-" + state.view).focus();
 }
-$("drawer-close").addEventListener("click", closeDrawer);
-drawerMask.addEventListener("click", closeDrawer);
+$("drawer-close").addEventListener("click", () => closeDrawer(true));
+drawerMask.addEventListener("click", () => closeDrawer(true));
 drawer.addEventListener("keydown", e => {
-  if (e.key === "Escape") { closeDrawer(); e.stopPropagation(); }
+  if (e.key === "Escape") { closeDrawer(true); e.stopPropagation(); }
   trapFocus(drawer, e);
 });
 
 function openDetail(id) {
   const e = BY_ID[id];
   if (!e) return;
-  drawerReturnFocus = document.activeElement;
+  if (!drawer.classList.contains("open")) drawerReturnFocus = document.activeElement;
   const years = entityYears(e);
   const rels = ADJ[id].slice().sort((a, b) => (a.dir === "out" ? 0 : 1) - (b.dir === "out" ? 0 : 1));
   const relHtml = rels.map(a => {
@@ -540,6 +570,7 @@ function openDetail(id) {
     input.value = q;
     input.focus();
   });
+  drawer.inert = false;
   drawer.classList.add("open");
   drawerMask.classList.add("show");
   $("drawer-close").focus();
