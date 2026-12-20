@@ -222,7 +222,10 @@ main { flex: 1 1 auto; min-height: 0; position: relative; }
   font-size: 10px; letter-spacing: 1px; text-shadow: 0 1px 3px rgba(0, 0, 0, .85);
 }
 .roam-labels .lb-m { color: #c9b98f; font-family: "LXGW WenKai", "Noto Serif SC", "STSong", serif; }
-.roam-labels .lb-r { color: #7fa8c9; }
+.roam-labels .lb-r {
+  color: #a8d2ed;
+  text-shadow: 0 0 1px rgba(12, 31, 37, .95), 0 1px 3px rgba(0, 0, 0, .85);
+}
 .roam-labels .lb-c { color: var(--gold); }
 .roam-labels .lb-c::before {
   content: ""; display: inline-block; width: 4px; height: 4px; border-radius: 50%;
