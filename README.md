@@ -337,3 +337,14 @@ fonts/          霞鹜文楷子集（SIL OFL）
 - 结果区 `aria-live=polite`：显示“相隔 N 跳”与完整链条；链上每个实体名为可点击按钮，点击后关闭对话框并 `select + openDetail` 打开该实体详情。边界中文提示：请填写（空）、起点与终点相同、指出哪个输入不存在、未找到连接路径（不同连通分量）。含「交换」⇄ 与「关闭」；Esc 关闭并把焦点还给触发按钮；焦点进入对话框并被 `trapFocus` 约束。
 - 数据不变：未新增/修改任何 `ENTITIES`/`RELATIONS`；不引入依赖；纯静态。375px 手机视口对话框不溢出、无整页横向滚动，小高度时内容可滚动。结果附说明“仅表示现有资料中的关联链，不代表因果或史实结论”。
 - 验收（Playwright / Edge 无头）：孔子→秦始皇 4 跳、蔡伦→毕昇 3 跳、李白→孔子 6 跳，方向/关系名正确；孔子→孔子 提示相同；不存在实体 指出输入；孔子→五四运动 提示未找到路径；中间节点可打开详情；Esc 焦点回按钮；pageerror 0、无新增 console error；既有 QA/自检通过。
+
+### V25.1 (2026-12-20) - Q4 terrain light/colour: elevation-graded lowlands, warm lit slopes and cool shadow fill (terrain v78)
+- ChatGPT reviewed `e63167e` (V25.0) with real DEM / hi textures / the production terrain shader and supplied `v25.1-q4-e63167e.patch`; only `terrain3d.js` and `index.html` change. `terrain3d.js?v=78`; roam v80 / app v80 / style v79 remain unchanged. No feature or data changes.
+- Problem evidence (1280×558 canvas, DPR1): 关中 had 126,677 pixels of the exact same lowland colour RGB(150,182,154) (17.7%), and 5.44% of centre pixels were darker than 40; below 150 m detail normals were disabled and below 600 m the shader used a flat mint lowland base.
+- Lowlands: `low = clamp(eH/900, 0, 1)`; base low colour mixes grass green `(0.805,0.875,0.71)` to warm hill `(0.915,0.90,0.755)`, then blends back to the original highland palette above 900–2100 m. Lit slopes receive a subtle warm rock term `+ m*(1-snow)*vec3(0.050,0.051,0.033)` and a slope-facing shade term; shadowed slopes get a small cool fill `+ m*(1-d)*vec3(0.009,0.015,0.025)`. Snowline and highland brightness logic are unchanged; normals were not strengthened.
+- Diagnostics: `dataset.hi` / `dataset.himix` now update on the current drawn frame, so the final stationary state reports `hi=on, himix=1.00` instead of the previous stale fade value.
+- A/B acceptance (`q4_probe.py`, 1280×800, three scenes; base = V25.0 `e63167e`, candidate = V25.1):
+  - DPR1: overview mean 146.33→146.26, dark% 2.49→1.76, sharp 5131→4855 (94.6% of baseline); 关中 mean 141.30→140.46, dark% 5.43→3.81 (−29.8%), sharp 11281→10516 (93.2%); 华北 mean 150.65→149.52, dark% 0.96→0.59, sharp 4316→4020 (93.1%).
+  - DPR1.5: overview mean 143.14→143.28, dark% 3.27→2.23, sharp 5800→5419 (93.4%); 关中 142.03→141.20, dark% 5.28→3.68 (−30.3%), sharp 7711→7169 (93.0%); 华北 150.93→149.84, dark% 1.02→0.64, sharp 3495→3218 (92.1%).
+  - All mean shifts are within ±3; 关中 dark-pixel share falls 30% (target 15–35%); sharpness stays >92% of baseline; bright-pixel share stays ≤1.08%; pure sea pixels unchanged. DPR1 and DPR1.5 shifts are consistent.
+- Stability: probe reports overview `hiMix=1.00`, 关中 `full/patchFine=1.00/mask=1/need=21`, 华北 `fallback/patchFine=0.84/mask=0/need=23/outside=3`, GL error 0 in all scenes; local QA 56/56; `node --check terrain3d.js` passes. Live QW/GH and visible-Edge acceptance follow.

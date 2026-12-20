@@ -291,7 +291,10 @@ window.Terrain3D = (function () {
         float slope = clamp(length(n.xz) * 2.2, 0.0, 1.0);
         sHG = slope; // v41：供 §4 高原lift/陡坡压暗门控
         // v40 阶段2 §6.1：薄荷低地 → 米色高原 → 棕黄；坡度铜锈；高平处雪线；强西北光
-        vec3 base = vec3(0.82, 0.91, 0.80);                       // 薄荷绿低地
+        // V25.1：低地沿实际高程从草绿过渡到暖色丘陵，保留原高原配色。
+        float low = clamp(eH / 900.0, 0.0, 1.0);
+        vec3 base = mix(vec3(0.805, 0.875, 0.71), vec3(0.915, 0.90, 0.755), low);
+        base = mix(base, vec3(0.82, 0.91, 0.80), smoothstep(900.0, 2100.0, eH));
         base = mix(base, vec3(0.88, 0.82, 0.68), smoothstep(600.0, 2800.0, eH));  // 高原米色
         base = mix(base, vec3(0.80, 0.70, 0.54), smoothstep(2800.0, 4600.0, eH));
         // 山地按坡度上铜锈
@@ -305,7 +308,10 @@ window.Terrain3D = (function () {
         vec3 L = normalize(vec3(-0.60, 0.66, 0.42));
         float d = max(dot(n, L), 0.0);
         float shade = 0.37 + 1.17 * pow(d, 1.38); // V53：按用户折中档（中心裁剪口径 mean≈133），背光有层次又不发黑
-        c = base * shade;
+        // V25.1：坡面受光时保留岩色，阴坡补少量冷色散射光。
+        base += m * (1.0 - snow) * vec3(0.050, 0.051, 0.033);
+        shade += 0.20 * (d - 0.66) * smoothstep(0.02, 0.18, slope) * (1.0 - snow) * d;
+        c = base * shade + m * (1.0 - d) * vec3(0.009, 0.015, 0.025);
         // v57 画质：高地边缘保留一点环境光，平缓高原增加柔和冷光，避免大面积色带发平
         vec3 viewDir = normalize(uEye - vW);
         float facing = clamp(dot(n, viewDir), 0.0, 1.0);
@@ -1702,10 +1708,8 @@ window.Terrain3D = (function () {
 
       updateDiag(pct, needNow);
     }
-    canvas.dataset.hi = hiMix > 0.5 ? "on" : (hiReady ? "fade" : "off"); // v33 任务2 观测
     canvas.dataset.vmax = meshMaxY.toFixed(2) + "/" + patchMaxY.toFixed(2); // v34：base/patch 顶点最大 y
     canvas.dataset.nanv = meshNaN + "/" + patchNaN;
-    canvas.dataset.himix = hiMix.toFixed(2);
     canvas.dataset.mask = useMask ? "1" : "0";
     canvas.dataset.pspan = patch ? ((patch.region[2] - patch.region[0]).toFixed(1) + "x" + (patch.region[3] - patch.region[1]).toFixed(1)) : "-";
     if (patchSat) canvas.dataset.psat = "r255:" + patchSat.r255 + "/r0:" + patchSat.r0 + "/relief:" + Math.round(patchSat.relief) + "m"; // v35 饱和观测
@@ -1801,6 +1805,9 @@ window.Terrain3D = (function () {
     const hiTarget = hiWant && hiReady ? 1 : 0;
     hiMix = hiMix < hiTarget ? Math.min(hiTarget, hiMix + hdt / 0.2) : Math.max(hiTarget, hiMix - hdt / 0.2);
     hiFading = Math.abs(hiMix - hiTarget) > 0.001; // v33：淡入淡出期间驱动连续帧
+    // 按当前绘制帧上报，静止后不再保留上一帧的混合进度。
+    canvas.dataset.hi = hiMix > 0.5 ? "on" : (hiReady ? "fade" : "off"); // v33 任务2 观测
+    canvas.dataset.himix = hiMix.toFixed(2);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, hiTex || surfTex);
     gl.uniform1i(u("uHi"), 1);
