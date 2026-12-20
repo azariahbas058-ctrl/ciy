@@ -263,14 +263,34 @@ function markRelationUI() {
       pathHint = document.createElement("div");
       pathHint.id = "rel-path-hint";
       pathHint.className = "rel-path-hint";
-      pathHint.setAttribute("role", "status");
+      pathHint.setAttribute("role", "group");
+      pathHint.setAttribute("aria-label", "当前实体的关联路径");
       list.insertBefore(pathHint, eventsHost);
     }
     const targets = [...ids].map(id => BY_ID[id]).filter(Boolean);
     const visible = !!origin && targets.length > 0;
-    pathHint.textContent = visible
-      ? `路径：${origin.name} → ${targets.map(x => x.name).join("、")}`
-      : "";
+    pathHint.replaceChildren();
+    if (visible) {
+      const label = document.createElement("span");
+      label.className = "rel-path-label";
+      label.textContent = `路径：${origin.name} → `;
+      pathHint.appendChild(label);
+      targets.forEach((target, i) => {
+        const link = document.createElement("button");
+        link.type = "button";
+        link.className = "rel-path-link";
+        link.dataset.id = target.id;
+        link.textContent = target.name;
+        link.setAttribute("aria-label", `从${origin.name}打开关联${target.name}`);
+        link.addEventListener("click", () => {
+          openRoamNarrative(target.id, "rel-path");
+        });
+        pathHint.appendChild(link);
+        if (i < targets.length - 1) {
+          pathHint.appendChild(document.createTextNode("、"));
+        }
+      });
+    }
     pathHint.classList.toggle("hidden", !visible);
   }
   // 右列表命中行：.rel-hit + 小“关联”badge（不改点击/抽屉）
@@ -2874,7 +2894,7 @@ fitView();
 drawGraph();
 if (state.view === "graph" && state.focusId) centerOn(state.focusId);
 const SITE_VERSION = "V55 综合版";
-const SITE_UPDATED = "2026-12-19";
+const SITE_UPDATED = "2026-12-20";
 // 计数随数据变化，勿硬编码。
 $("foot-text").textContent =
   `历史知识图谱：${ENTITIES.length} 个实体 · ${RELATIONS.length} 条关系 · 全朝代目录 ${DYNASTY_CATALOG.length} 项（含并存政权）· 历史编年、同期对照与史料档案。疆域轮廓为时代级示意，争议年代与边界需结合史料核验。 · ${SITE_VERSION} · ${SITE_UPDATED}`;

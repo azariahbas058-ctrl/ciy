@@ -267,3 +267,9 @@ fonts/          霞鹜文楷子集（SIL OFL）
 - Drawer relation items gain `aria-label`/`title` with direction-aware wording (`out` uses `当前 → 关联：关系`; `in` uses `关联 → 当前：关系`), so incoming relations remain semantically correct.
 - Integration fixes: returning to a no-focus roam via Back now refreshes `markRelationUI()` and `updateLinkCard()`, hiding the path hint and clearing the stale left-card relation block; no layout/WebGL/router changes beyond the previous P2-3 rules.
 - Verified: 王羲之 → 兰亭雅集 shows hint/badge/tick/card/drawer labels; after clicking the relation and using Back twice the hint and left-card relations disappear in the no-focus state; history and normal QA unchanged (local/QW/GH 56/56).
+
+### V23.0 (2026-12-20) - clickable relation micro-links (ChatGPT P3 first step; app v78, style v77)
+- `markRelationUI()` now turns the relation path hint into an interactive micro-chain: `#rel-path-hint` is a `role="group"` landmark (`aria-label="当前实体的关联路径"`), the origin label `.rel-path-label` reads `路径：当前 →`, and each related entity is a native `button.rel-path-link` (with `data-id` and `aria-label="从当前打开关联目标"`).
+- Clicking a micro-link calls the existing `openRoamNarrative(target.id, "rel-path")`, preserving the P2 narrative focus, time window, dynasty, camera, drawer and browser history; Back restores the previous entity and its relation hint. No terrain scheduling, layout structure or WebGL changes.
+- Keyboard Enter/Space works through native buttons; 2D fallback uses the same click handler and history chain. Plain timeline dragging does not add history entries.
+- Verified: 王羲之 → 兰亭雅集 button focusable/clickable by mouse and Enter/Space; 兰亭雅集 opens with full narrative focus; Back restores 王羲之 window, camera, focus ring and drawer; fallback works; local/QW/GH QA 56/56.
