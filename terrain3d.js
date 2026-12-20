@@ -1895,7 +1895,10 @@ window.Terrain3D = (function () {
         gl.bindBuffer(gl.ARRAY_BUFFER, lakeBuf);
         gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 0, 0);
         gl.drawArrays(gl.TRIANGLES, 0, nLake);
-        if (lakeEdgeBuf && nLakeEdge) drawLines(lakeEdgeBuf, nLakeEdge, [230 / 255, 245 / 255, 245 / 255, 0.5], 1); // v40 §6.4 亮边
+        // V25.6 Q9：远景减轻小湖亮边，保留近景岸线和湖面原色。
+        const lakeFar = Math.max(0, Math.min(1, (camera.dist - 45) / 39));
+        const lakeEdgeAlpha = 0.50 - 0.14 * lakeFar;
+        if (lakeEdgeBuf && nLakeEdge) drawLines(lakeEdgeBuf, nLakeEdge, [230 / 255, 245 / 255, 245 / 255, lakeEdgeAlpha], 1); // v40 §6.4 亮边
       }
       if (window.__LAYER.coast && coastBuf && nCoast) drawLines(coastBuf, nCoast, [0.84, 0.92, 0.87, 0.32], 1);
       if (window.__LAYER.rivers && wideProg && nWideMain + nWideTrib + nWideLow > 0) {
