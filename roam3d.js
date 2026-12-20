@@ -621,7 +621,7 @@ window.Roam3D = (function () {
     };
     persons.forEach(p => push(p, [0.83, 0.64, 0.31]));
     events.forEach(e => push(e, [0.78, 0.37, 0.32]));
-    (places || []).forEach(p => push(p, [0.32, 0.72, 0.62]));
+    (places || []).forEach(p => push(p, [0.27, 0.66, 0.58]));
     const gl = T.gl;
     const data = new Float32Array(markers.length * 6);
     markers.forEach((m, i) => data.set([m.x, m.y, m.z, m.col[0], m.col[1], m.col[2]], i * 6));
