@@ -329,6 +329,12 @@ window.Terrain3D = (function () {
       float flatH = smoothstep(1000.0, 2600.0, eHG) * (1.0 - steepG);
       c = mix(c, c * uLift, flatH);
       c *= mix(vec3(1.0), uDark, steepG);
+      // V25.4 Q7：按调色后亮度补偿山地暗坡，保留高原平地和明亮岩面。
+      float shadowY = dot(c, vec3(0.3333333));
+      float shadowFill = steepG
+                       * smoothstep(100.0, 800.0, eHG)
+                       * (1.0 - smoothstep(0.18, 0.38, shadowY));
+      c += shadowFill * vec3(0.021, 0.024, 0.026);
       // v41 §2.2：DEM bbox 外 2.5° 羽化融入海面（在雾前，与外侧海面同管线衔接）
       float dEdge = min(min(vLL.x - uDEMB.x, uDEMB.z - vLL.x), min(vLL.y - uDEMB.y, uDEMB.w - vLL.y));
       float edgeFade = smoothstep(0.0, 3.0, dEdge);
