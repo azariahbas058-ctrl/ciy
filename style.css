@@ -221,7 +221,11 @@ main { flex: 1 1 auto; min-height: 0; position: relative; }
   position: absolute; left: 0; top: 0; display: none; white-space: nowrap;
   font-size: 10px; letter-spacing: 1px; text-shadow: 0 1px 3px rgba(0, 0, 0, .85);
 }
-.roam-labels .lb-m { color: #c9b98f; font-family: "LXGW WenKai", "Noto Serif SC", "STSong", serif; }
+.roam-labels .lb-m {
+  color: #e4d5af;
+  font-family: "LXGW WenKai", "Noto Serif SC", "STSong", serif;
+  text-shadow: 0 0 1px rgba(45, 30, 17, .95), 0 1px 3px rgba(0, 0, 0, .85);
+}
 .roam-labels .lb-r {
   color: #a8d2ed;
   text-shadow: 0 0 1px rgba(12, 31, 37, .95), 0 1px 3px rgba(0, 0, 0, .85);
