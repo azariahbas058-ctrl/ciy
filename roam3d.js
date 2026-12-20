@@ -156,12 +156,18 @@ window.Roam3D = (function () {
     varying vec3 vCol;
     void main(){ vCol=aCol; vec4 cp=uVP*vec4(aPos,1.0); if(cp.w<=0.001){ gl_Position=vec4(3.0,3.0,3.0,1.0); gl_PointSize=0.0; return; } gl_Position=cp; gl_PointSize=uSize; }`; // v40 阶段0：背后标记剔除
   const PFS = `
+    uniform mediump float uHalo;
     precision mediump float; varying vec3 vCol;
     void main(){
       vec2 d = gl_PointCoord - vec2(0.5);
       float r = length(d);
       if (r > 0.5) discard;
       float edge = 1.0 - smoothstep(0.34, 0.5, r);
+      if (uHalo > 0.5) {
+        // 关联环中心留给原标记，外沿沿用同一羽化。
+        gl_FragColor = vec4(vCol, 0.84 * smoothstep(0.16, 0.29, r) * edge);
+        return;
+      }
       float core = 1.0 - smoothstep(0.08, 0.28, r);
       vec3 c = mix(vCol, vec3(1.0), core * 0.32);
       gl_FragColor = vec4(c, edge * 0.96);
@@ -643,6 +649,9 @@ window.Roam3D = (function () {
     if (!markers.length && !capMarkers.length && !relSet.size) return;
     const gl = T.gl;
     gl.useProgram(markerProg);
+    // V24.3：以实际渲染比例换算 CSS 标记尺寸，兼容 DPR 封顶和低功耗模式。
+    const px = gl.drawingBufferWidth / Math.max(1, T.size[0]);
+    const halo = gl.getUniformLocation(markerProg, "uHalo");
     gl.uniformMatrix4fv(gl.getUniformLocation(markerProg, "uVP"), false, T.viewProj);
     const aPos = gl.getAttribLocation(markerProg, "aPos"), aCol = gl.getAttribLocation(markerProg, "aCol");
     // V20：关系光环——仅给当前画布上、且属于本次关系集合的 marker，先铺一层更大青蓝 halo，再画正常小点覆盖，明显不遮挡
@@ -655,15 +664,17 @@ window.Roam3D = (function () {
         if (!relBuf) relBuf = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, relBuf);
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-        gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 18 * Math.min(2, window.devicePixelRatio || 1));
+        gl.uniform1f(halo, 1);
+        gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 18 * px);
         gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 24, 0);
         gl.enableVertexAttribArray(aCol); gl.vertexAttribPointer(aCol, 3, gl.FLOAT, false, 24, 12);
         gl.drawArrays(gl.POINTS, 0, rel.length);
       }
     } else relCount = 0;
+    gl.uniform1f(halo, 0);
     if (canvas) canvas.dataset.relcount = String(relCount);
     if (markers.length) {
-      gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 8 * Math.min(2, window.devicePixelRatio || 1)); // v57 画质：提高标记可读性
+      gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 8 * px); // v57 画质：提高标记可读性
       gl.bindBuffer(gl.ARRAY_BUFFER, markerBuf);
       gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 24, 0);
       gl.enableVertexAttribArray(aCol); gl.vertexAttribPointer(aCol, 3, gl.FLOAT, false, 24, 12);
@@ -671,7 +682,7 @@ window.Roam3D = (function () {
     }
     // V54：都城更大更亮 + 聚焦环目标也放大
     if (capMarkers.length) {
-      gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 17 * Math.min(2, window.devicePixelRatio || 1));
+      gl.uniform1f(gl.getUniformLocation(markerProg, "uSize"), 17 * px);
       gl.bindBuffer(gl.ARRAY_BUFFER, capBuf);
       gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 24, 0);
       gl.enableVertexAttribArray(aCol); gl.vertexAttribPointer(aCol, 3, gl.FLOAT, false, 24, 12);
@@ -745,10 +756,13 @@ window.Roam3D = (function () {
           drawFill(cur.g, fillAlpha(T.camera.dist) * e, 0.9 + 0.1 * e);
           drawOutline(cur.g, 0.8 * e, 0.9 + 0.1 * e, false);
         }
-        gl.depthMask(true);
+        // 保留地形深度测试、透明混合及关闭的深度写入，避免光环挡住同位置的标记。
         gl.enable(gl.DEPTH_TEST);
-        gl.disable(gl.BLEND);
-        drawMarkers();
+        try { drawMarkers(); }
+        finally {
+          gl.depthMask(true);
+          gl.disable(gl.BLEND);
+        }
         updateLabels(now);
         lumaWatch(); // v34 任务2：连续 3 帧全暗 → 复位机位一次
         updateLoadChip(); // A：加载状态 chip
