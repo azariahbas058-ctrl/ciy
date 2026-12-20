@@ -44,11 +44,10 @@ window.Roam3D = (function () {
     const m = (T && typeof T.zoomMin === "number") ? T.zoomMin : 5;
     return Math.max(ZOOM_HARD_MIN, m);
   }
-  /* v41 §5：疆域靠线不靠面——默认 0.25、近景 0.10，线性过渡 */
+  // V24.1：近景退色，保留边界线。两层合成覆盖率约 6.5% 至 16.4%。
   function fillAlpha(dist) {
-    if (dist >= 84) return 0.25;
-    if (dist <= 25) return 0.10;
-    return 0.10 + (dist - 25) / (84 - 25) * 0.15;
+    const t = Math.max(0, Math.min(1, (dist - 34) / 50));
+    return 0.055 + 0.085 * t * t * (3 - 2 * t);
   }
   let lastLabelTs = 0;
 
@@ -131,13 +130,13 @@ window.Roam3D = (function () {
   const SFS = `
     precision mediump float; uniform vec4 uColor; uniform float uNoise;
     uniform mat4 uInvVP; uniform sampler2D uShade; uniform float uUseShade;
-    uniform vec2 uLL0; uniform vec2 uLL1; uniform vec2 uSXZ; uniform vec2 uRes;
+    uniform vec2 uLL0; uniform vec2 uLL1; uniform vec2 uSXZ; uniform vec2 uBufferSize;
     void main(){
       float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
       vec3 c = uColor.rgb * (1.0 - uNoise * 0.5 + uNoise * n);
       if (uUseShade > 0.5) {
         // 反投影到地面 y=0 → 经纬度 → 采样 DEM 明暗纹理：填充跟着山势有明暗
-        vec2 ndc = gl_FragCoord.xy / uRes * 2.0 - 1.0;
+        vec2 ndc = gl_FragCoord.xy / uBufferSize * 2.0 - 1.0;
         vec4 p0 = uInvVP * vec4(ndc, -1.0, 1.0); p0 /= p0.w;
         vec4 p1 = uInvVP * vec4(ndc, 1.0, 1.0); p1 /= p1.w;
         vec3 dir = p1.xyz - p0.xyz;
@@ -176,6 +175,7 @@ window.Roam3D = (function () {
     gl.uniform1f(gl.getUniformLocation(scrProg, "uNoise"), noise || 0);
     gl.uniform1f(gl.getUniformLocation(scrProg, "uUseShade"), shade ? 1 : 0);
     if (shade) {
+      gl.uniform2f(gl.getUniformLocation(scrProg, "uBufferSize"), gl.drawingBufferWidth, gl.drawingBufferHeight);
       const inv = T.matInvert(T.viewProj);
       if (inv) gl.uniformMatrix4fv(gl.getUniformLocation(scrProg, "uInvVP"), false, inv);
       gl.uniform2f(gl.getUniformLocation(scrProg, "uLL0"), T.LNG0, T.LAT0);
@@ -233,7 +233,7 @@ window.Roam3D = (function () {
         gl.colorMask(true, true, true, true);
         gl.stencilFunc(gl.NOTEQUAL, 0, 255);
         gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-        drawQuad(poly.dark, 0.30 * (alpha / 0.45), 0);   // 压暗底衬（随 α 同比，不抢地形）
+        drawQuad(poly.dark, 0.20 * alpha, 0); // 减轻暗色底衬
         drawQuad(poly.col, alpha, 0.05);                // 主色 + 屏幕噪声质感
       } else {
         // 兜底：加色叠加（即使凹形过覆盖也是"叠色"而非"漏底"）
@@ -1029,13 +1029,13 @@ window.Roam3D = (function () {
       const tip = document.getElementById("map-tip"); if (tip && T.ready) tip.style.display = "none";
       scrProg = T.program(SVS, SFS);
       markerProg = T.program(PVS, PFS);
-      rebuildQuad();
       buildStrip();
       buildDynastyCatalog();
       buildLabels();
       bind();
       const r = canvas.parentElement.getBoundingClientRect();
       T.resize(r.width, r.height, renderDpr());
+      rebuildQuad(); // 首次填充也必须使用 resize 后的 CSS 尺寸
       const s0 = +document.getElementById("t-start").value, e0 = +document.getElementById("t-end").value;
       switchTo(dynastyOf(focusYear(s0, e0)).name, performance.now(), T.DEFAULT_VIEW); // V51-4：首屏中国中心默认 + 按窗口中点定朝代
     } catch (e) {
@@ -1085,6 +1085,7 @@ window.Roam3D = (function () {
     if (terrOf(name)) {
       if (!cur || cur.name !== name) switchTo(name, performance.now());
     } else {
+      cur = prev = ghost = null; // 无疆域时期清除上一朝的填色和轮廓
       const hud = document.getElementById("roam-hud");
       if (hud) { hud.innerHTML = `<b>${name}</b>　${fmtYear(era.start)}—${fmtYear(era.end)}<br><small>此时期已纳入历史目录与事件检索；当前版本尚无经过核验的独立疆域轮廓，地图保留地形底图，不显示伪精确边界。</small>`; hud.classList.remove("hidden"); }
     }
