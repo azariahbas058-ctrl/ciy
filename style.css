@@ -517,7 +517,7 @@ body.immersive .immersive-exit { display: block; }
 
 /* ── 页脚 ── */
 .foot {
-  flex: 0 0 auto; padding: 6px 64px 6px 20px; font-size: 10.5px; color: #6f6250;
+  flex: 0 0 auto; padding: 6px 64px 6px 20px; font-size: 10.5px; color: #9b8a71;
   border-top: 1px solid var(--line); background: var(--bg2); text-align: center;
   padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
 }
