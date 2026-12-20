@@ -249,15 +249,81 @@ window.Roam3D = (function () {
       gl.disable(gl.STENCIL_TEST);
     }
   }
+  // V24.2：以 CSS 像素构造闭合描边，羽化宽度取一个实际渲染像素。
+  let edgeProg = null, edgeData = new Float32Array(0);
+  const edgeVS = `
+    attribute vec3 aEdge;
+    uniform vec2 uSize;
+    varying mediump float vOffset;
+    void main() {
+      vec2 p = aEdge.xy / uSize * 2.0 - 1.0;
+      gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
+      vOffset = aEdge.z;
+    }`;
+  const edgeFS = `
+    precision mediump float;
+    varying mediump float vOffset;
+    uniform vec3 uLine, uDark;
+    uniform float uAlpha, uAA;
+    void main() {
+      float d = abs(vOffset);
+      float ink = 1.0 - smoothstep(0.60-uAA, 0.60+uAA, d);
+      float rim = 1.0 - smoothstep(1.05-uAA, 1.05+uAA, d);
+      float a = ink + (1.0-ink)*rim*0.42;
+      gl_FragColor = vec4(mix(uDark, uLine, ink/max(a, 0.001)), a*uAlpha);
+    }`;
+
+  function drawEdge(pts, poly, alpha) {
+    const gl = T.gl, [w, h] = T.size;
+    if (!w || !h || !gl.drawingBufferWidth) return;
+    const aa = 0.5 * w / gl.drawingBufferWidth, radius = 1.05 + aa;
+    // projPoly 返回临时投影点。去掉重复闭合点，防止零长边。
+    let n = 0;
+    for (const p of pts) {
+      if (!n || Math.hypot(p[0]-pts[n-1][0], p[1]-pts[n-1][1]) > 0.001) pts[n++] = p;
+    }
+    if (n > 1 && Math.hypot(pts[0][0]-pts[n-1][0], pts[0][1]-pts[n-1][1]) < 0.001) n--;
+    if (n < 3) return;
+    const count = (n + 1) * 6;
+    if (edgeData.length < count) edgeData = new Float32Array(count);
+    let dx = pts[0][0]-pts[n-1][0], dy = pts[0][1]-pts[n-1][1];
+    let len = Math.hypot(dx, dy), nx = -dy/len, ny = dx/len;
+    for (let i = 0; i < n; i++) {
+      const p = pts[i], q = pts[(i+1)%n];
+      dx = q[0]-p[0]; dy = q[1]-p[1]; len = Math.hypot(dx, dy);
+      const mx = -dy/len, my = dx/len;
+      // 相邻边共享接点，限制锐角处的尖刺。
+      const k = radius / Math.max(0.5, 1 + nx*mx + ny*my);
+      const x = (nx+mx)*k, y = (ny+my)*k, j = i*6;
+      edgeData[j] = p[0]+x; edgeData[j+1] = p[1]+y; edgeData[j+2] = radius;
+      edgeData[j+3] = p[0]-x; edgeData[j+4] = p[1]-y; edgeData[j+5] = -radius;
+      nx = mx; ny = my;
+    }
+    edgeData.copyWithin(n*6, 0, 6);
+    gl.useProgram(edgeProg);
+    gl.uniform2f(gl.getUniformLocation(edgeProg, "uSize"), w, h);
+    gl.uniform1f(gl.getUniformLocation(edgeProg, "uAA"), aa);
+    gl.uniform1f(gl.getUniformLocation(edgeProg, "uAlpha"), alpha);
+    gl.uniform3fv(gl.getUniformLocation(edgeProg, "uLine"), poly.line);
+    gl.uniform3fv(gl.getUniformLocation(edgeProg, "uDark"), poly.dark);
+    gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf || (lineBuf = gl.createBuffer()));
+    gl.bufferData(gl.ARRAY_BUFFER, edgeData.subarray(0, count), gl.DYNAMIC_DRAW);
+    const a = gl.getAttribLocation(edgeProg, "aEdge");
+    gl.enableVertexAttribArray(a);
+    gl.vertexAttribPointer(a, 3, gl.FLOAT, false, 12, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, count/3);
+  }
+
   /* 屏幕空间边界/残影：与填充同投影 → 贴边不悬空 */
   function drawOutline(g, alpha, scale, dash) {
     const gl = T.gl;
     gl.disable(gl.DEPTH_TEST);
-    gl.lineWidth(1.2);
+    if (dash || !edgeProg) gl.lineWidth(1);
     g.polys.forEach(poly => {
       const pr = projPoly(poly, scale);
       if (!pr) return;
       const pts = pr.pts;
+      if (!dash && edgeProg) return drawEdge(pts, poly, alpha);
       const arr = [];
       for (let i = 0; i < pts.length; i++) {
         const a = pts[i], b = pts[(i + 1) % pts.length];
@@ -1029,6 +1095,8 @@ window.Roam3D = (function () {
       const tip = document.getElementById("map-tip"); if (tip && T.ready) tip.style.display = "none";
       scrProg = T.program(SVS, SFS);
       markerProg = T.program(PVS, PFS);
+      try { edgeProg = T.program(edgeVS, edgeFS); }
+      catch (e) { edgeProg = null; console.warn("[roam3d] native outline fallback", e); }
       buildStrip();
       buildDynastyCatalog();
       buildLabels();
