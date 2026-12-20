@@ -507,7 +507,7 @@ body.immersive .immersive-exit { display: block; }
 .d-rel:hover { background: var(--panel); }
 .d-rel .r-label { color: var(--ink-dim); font-size: 11px; flex: 0 0 auto; }
 .d-rel .r-target { color: var(--ink); }
-.d-rel .r-dir { color: #6f6250; font-size: 11px; }
+.d-rel .r-dir { color: var(--ink-dim); font-size: 11px; }
 .d-actions { margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
 .d-actions button {
   flex: 1; background: var(--panel); border: 1px solid var(--line); color: var(--gold);
