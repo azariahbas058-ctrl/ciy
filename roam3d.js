@@ -652,7 +652,7 @@ window.Roam3D = (function () {
         if (k >= 1) fly = null;
       }
       // 脏检查：静止场景不重绘（省电/保帧率），交互与过渡期间逐帧渲染
-      const anim = fly || ghost || prev || (cur && now - cur.t0 < TERRITORY_FADE_MS) || T.hiAnimating; // v33：hi 淡变期间连续帧
+      const anim = fly || ghost || prev || (cur && now - cur.t0 < TERRITORY_FADE_MS) || T.hiAnimating || T.patchFading; // V24.0.1：补丁淡出也需连续帧
       if (anim || dirty) {
         dirty = false;
         T.render();
@@ -708,7 +708,7 @@ window.Roam3D = (function () {
       }
     } finally {
       if (active && !document.hidden && state.view === "roam" &&
-        (dirty || fly || ghost || prev || (cur && performance.now() - cur.t0 < TERRITORY_FADE_MS) || T.hiAnimating)) {
+        (dirty || fly || ghost || prev || (cur && performance.now() - cur.t0 < TERRITORY_FADE_MS) || T.hiAnimating || T.patchFading)) {
         raf = requestAnimationFrame(frame);
       } // V53：静止场景停止 RAF，仅在交互、过渡或高程淡入时继续
     }
@@ -768,7 +768,7 @@ window.Roam3D = (function () {
         }
         return;
       }
-      if ((dirty || fly || ghost || prev || T.hiAnimating) && now - lastDraw > 600) kick();
+      if ((dirty || fly || ghost || prev || T.hiAnimating || T.patchFading) && now - lastDraw > 600) kick();
     }, 300);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) kick(); });
   }

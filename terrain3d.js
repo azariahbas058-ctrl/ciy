@@ -1829,6 +1829,7 @@ window.Terrain3D = (function () {
     get ready() { return ready; },
     get lodLevel() { return lodLevel; },
     get patchActive() { return !!patch && !patch.fadeOut; },
+    get patchFading() { return !!patch && !!patch.fadeOut; }, // V24.0.1：补丁淡出期间需继续出帧，否则停在覆盖全图的旧补丁帧
     /* v26 任务3兜底：补丁未就绪（off 或瓦片 <4）时缩放下限收到 12，不把 z6 网格摊给用户
        v29：就绪时放开到 5（z10 可用视距） */
     get zoomMin() { return (patch && !patch.fadeOut && tileLoaded >= 4) ? 10 : 25; }, // v40：随 fov 覆盖等价（原 5/12）

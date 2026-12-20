@@ -296,3 +296,9 @@ fonts/          霞鹜文楷子集（SIL OFL）
   - Mobile 390×844: `hi=off`, mean 152.3, unchanged; xian closeup: tiles 65, patchFine 1.00, frames 883 vs 886.
   - Hi-res delayed 8s: hi=off/frames 765 before release; after release hi=on/frames 820 then stable, 0 errors, no input required.
 - Regression: local QA 56/56; app79 / style78 / roam75 / terrain75 unchanged otherwise. Q1.1/Q1.2 review by ChatGPT: Q1 direction accepted, single X rejected for high-DPI darkening, adaptive X accepted and frozen as V24.0.
+
+### V24.0.1 (2026-12-20) - Keep rendering until the region patch has fully faded (terrain v76, roam v76)
+- Q1 acceptance exposed a pre-existing transition bug: after `关中 → 全国`, the last rendered frame could still contain the fading region patch drawn over the base (looked like dense brown hatching across China, and the load chip stayed "地形细节已就绪"). A single later `kick()` cleared it, proving the final base frame was never drawn.
+- Root cause: `roam3d.js` continued RAF only for `fly/ghost/prev/territory/hi`; it did not know that `terrain3d.js` still had `patch.fadeOut` in progress. When the fly ended at the same moment the patch fade began (200 ms), the loop stopped after the first fade frame, leaving the old patch alpha on screen.
+- Fix: expose `Terrain3D.patchFading = !!patch && !!patch.fadeOut`; include it in `anim`, the `finally` RAF continuation and the 600 ms watchdog in `roam3d.js`. No shader, texture, sampling or layout change; app79 / style78 unchanged.
+- Verification: overview → 关中 → 全国 now ends clean at 1600×900 DPR1.5 and 1440×900 DPR1; frames continue through the patch fade then settle; previously the final frame was byte-identical to a manual kick-cleared frame; local QA 56/56; QW/GH QA 56/56; visible Edge `全国 → 关中 → 全国` chip returns to "地形总览" with no hatching; V24.0.1 published to both hosts.
