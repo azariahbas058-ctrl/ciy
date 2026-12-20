@@ -786,6 +786,9 @@ body.projector .d-desc { font-size: 16px; }
 .focus-ring { position:absolute; z-index:8; transform:translate(-50%,-50%); pointer-events:none;
   padding:2px 8px; border-radius:14px; background:rgba(255,216,107,.16); border:1.5px solid #ffd86b;
   color:#ffe6a6; font-size:11px; white-space:nowrap; box-shadow:0 0 0 4px rgba(255,216,107,.12); animation:pulse 1.4s ease-out infinite; }
+body:has(#drawer-mask.show) .focus-ring {
+  background: rgba(24, 19, 13, .92);
+}
 .focus-ring.hidden { display:none; }
 @keyframes pulse { 0%{box-shadow:0 0 0 3px rgba(255,216,107,.18);} 50%{box-shadow:0 0 0 8px rgba(255,216,107,.05);} 100%{box-shadow:0 0 0 3px rgba(255,216,107,.18);} }
 .roam-labels .lb-cap { color:#ffe6a6; font-weight:600; display:none; pointer-events:auto; cursor:pointer; }
