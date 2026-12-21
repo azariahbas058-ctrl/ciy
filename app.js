@@ -1914,6 +1914,11 @@ function dynastyOfApp(year) {
 }
 function updateLinkCard() {
   const card = $("link-card"); if (!card) return;
+  const focusKey = state.focusId || "";
+  if (card.dataset.panelFocus !== focusKey) {
+    card.dataset.panelFocus = focusKey;
+    card.scrollTop = 0;
+  }
   const s = +tStart.value, e = +tEnd.value;
   const events = ENTITIES.filter(x => x.type === "event" && x.year >= s && x.year <= e);
   const persons = ENTITIES.filter(x => x.type === "person" && (x.birth != null || x.death != null) && (x.birth == null ? -9999 : x.birth) <= e && (x.death == null ? 9999 : x.death) >= s);
@@ -1956,9 +1961,13 @@ function fitRoamPanels() {
   if (!panel || !card) return;
   if (window.innerWidth <= 767) { panel.style.maxHeight = ""; return; }
   const pr = panel.getBoundingClientRect(), cr = card.getBoundingClientRect();
-  if (pr.height < 40 || cr.height < 40) return;
-  panel.style.maxHeight = Math.max(180, Math.floor(cr.top - pr.top - 8)) + "px";
+  if (!pr.height || !cr.height || getComputedStyle(card).visibility === "hidden") return;
+  panel.style.maxHeight = Math.max(0, Math.floor(cr.top - pr.top - 8)) + "px";
 }
+// 字体加载、沉浸切换和关联行换行均可单独改变可用高度。
+const roamPanelObserver = new ResizeObserver(fitRoamPanels);
+roamPanelObserver.observe($("link-card"));
+roamPanelObserver.observe($("roam-gl").parentElement);
 // V54 初始化修复：供 roam3d 在置 active / onReady 时回调，按当前窗口重建标记与都城标签
 window.__roamRender = () => renderRoam(true);
 function setWindow(s, e, force) {

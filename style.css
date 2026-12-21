@@ -968,3 +968,12 @@ body:has(#drawer-mask.show) .focus-ring {
 @media (min-width: 768px) and (max-width: 1199px) and (min-height: 521px) {
   .roam-strip { bottom: 31px; max-width: 808px; }
 }
+
+/* Q32：上下边距 12 + 40，间隔 8。优先留出两行地形预设，极矮时两卡平分。 */
+@media (min-width: 768px) {
+  .link-card {
+    max-height: max(calc(100% - 168px), calc(50% - 30px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
