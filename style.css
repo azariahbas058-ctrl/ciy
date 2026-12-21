@@ -547,6 +547,10 @@ body.projector .d-desc { font-size: 16px; }
 }
 @media (max-width: 1024px) and (min-width: 768px) {
   .toolbar input[type="search"] { width: 220px; }
+  /* V25.21 Q27：平板宽度工具条保持单行横滑，避免按钮/日期被压成竖排字 */
+  .roam-bar { gap: 6px; padding: 4px 10px; }
+  .roam-bar > * { flex: 0 0 auto; }
+  .roam-bar .range-label, .roam-bar button, .roam-bar select { white-space: nowrap; }
 }
 @media (max-width: 767px) {
   .topbar { padding: 6px 10px; gap: 4px; }
