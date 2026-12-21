@@ -912,3 +912,40 @@ body:has(#drawer-mask.show) .focus-ring {
 .relpath-actions button:hover{color:var(--ink);border-color:var(--gold)}
 @media(max-width:520px){.relpath-dialog{padding:18px 16px}.relpath-form{gap:8px}.relpath-field{flex:1 1 100%}.relpath-swap{align-self:center}.relpath-find{flex:1 1 100%}}
 @media(max-width:375px){.relpath-dialog{width:96vw;padding:16px 12px}.relpath-title{font-size:16px}}
+
+/* V25.23 Q29：矮横屏为地图留出中央视野，复用图层开关与单行朝代条。 */
+@media (orientation:landscape) and (min-width:568px) and (max-width:1099px) and (max-height:520px) {
+  body:has(#view-roam.active) .topbar { flex-wrap:nowrap; gap:6px; padding:3px 8px; }
+  body:has(#view-roam.active) .brand-text { display:none; }
+  body:has(#view-roam.active) .brand-mark { width:32px; height:32px; font-size:18px; }
+  body:has(#view-roam.active) .tabs { min-width:0; overflow-x:auto; scrollbar-width:none; }
+  body:has(#view-roam.active) .tab { flex:none; min-height:34px; font-size:12px; padding:4px 7px; letter-spacing:1px; }
+  body:has(#view-roam.active) .top-actions { width:auto; flex:none; }
+  body:has(#view-roam.active) .top-actions button { font-size:11px; padding:3px 6px; min-height:32px; }
+  body:has(#view-roam.active) .foot { white-space:nowrap; overflow-x:auto; text-align:left; padding:3px 8px; scrollbar-width:none; }
+  #view-roam .roam-bar { flex-wrap:nowrap; height:44px; overflow-x:auto; scrollbar-width:none; }
+  #view-roam .roam-bar > * { flex:none; white-space:nowrap; }
+  #view-roam .roam-bar :is(button,select) { padding-inline:6px; font-size:12px; }
+  #view-roam #dynasty-jump { max-width:108px; }
+  #view-roam .range-label { font-size:12px; }
+  #view-roam .year-jump input { width:72px; }
+  #view-roam .tp-toggle { display:block; position:absolute; left:6px; top:5px; z-index:9;
+    padding:5px 10px; min-height:32px; border:1px solid var(--line); border-radius:7px; background:var(--panel); color:var(--gold); }
+  #view-roam .terrain-panel { display:none; }
+  #view-roam .terrain-panel.open { display:block; top:41px; left:6px; width:218px; max-height:calc(100% - 79px) !important; }
+  #view-roam .map-wrap:has(.terrain-panel.open) .link-card { visibility:hidden; }
+  #view-roam .link-card { display:block; top:41px; bottom:auto; left:6px; right:auto; width:168px;
+    max-height:calc(100% - 79px); overflow-y:auto; padding:5px 8px; }
+  #view-roam .link-card .lc-row { line-height:15px; padding:0; margin:0; }
+  #view-roam .link-card .lc-jump { width:100%; margin-top:4px; }
+  #view-roam .load-chip { top:7px; left:50%; transform:translateX(-50%); font-size:10px; }
+  #view-roam .roam-list-open { top:5px; bottom:auto; right:6px; min-height:32px; }
+  #view-roam .roam-list { top:5px; right:6px; width: min(216px, 34vw); max-height:calc(100% - 43px); z-index:10; }
+  #view-roam .roam-legend { left:6px; bottom:5px; gap:6px; padding:5px; }
+  #view-roam .roam-strip { bottom:5px; left:182px; right:6px; max-width:none; flex-wrap:nowrap;
+    overflow-x:auto; justify-content:flex-start; scrollbar-width:none; padding:2px; }
+  #view-roam .roam-strip button { flex:none; padding:5px 7px; }
+  #view-roam .roam-strip button svg { display:none; }
+  #view-roam .roam-strip button span { font-size:11px; }
+  @media (max-width:767px) { #view-roam .roam-strip { left:6px; } }
+}
