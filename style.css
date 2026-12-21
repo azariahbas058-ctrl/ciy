@@ -993,3 +993,11 @@ body:has(#drawer-mask.show) .focus-ring {
     &:has(.terrain-panel.open) .link-card { visibility: hidden; }
   }
 }
+
+/* Q34：都城名在浅色地形上保留暗底，外扩不改变投影和点击范围。 */
+.roam-labels .lb-cap {
+  background: rgba(33, 24, 13, .82);
+  box-shadow: 0 0 0 1px rgba(33, 24, 13, .82);
+  border-radius: 3px;
+  text-shadow: none;
+}
