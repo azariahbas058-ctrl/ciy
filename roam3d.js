@@ -591,6 +591,7 @@ window.Roam3D = (function () {
       L.el.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-50%)`;
     });
     // V54：都城名标签（当前朝代都城，跟随镜头）
+    let capPoint = null;
     let cl = labelsEl.__capEl;
     if (capMarkers.length) {
       if (!cl) { cl = labelsEl.__capEl = document.createElement("span"); cl.className = "lb-cap";
@@ -598,6 +599,7 @@ window.Roam3D = (function () {
         labelsEl.appendChild(cl); }
       const cm = capMarkers[0]; const p = T.project(cm.x, cm.y, cm.z);
       if (p && p[0] > 10 && p[0] < W - 10 && p[1] > 10 && p[1] < H - 10) {
+        capPoint = p;
         cl.style.display = "block"; cl.textContent = "● " + cm.name;
         cl.style.transform = `translate(${p[0].toFixed(1)}px,${(p[1] - 14).toFixed(1)}px) translate(-50%,-50%)`;
       } else cl.style.display = "none";
@@ -607,7 +609,13 @@ window.Roam3D = (function () {
     if (ring && focus3d) {
       const w = T.world(focus3d.lng, focus3d.lat); const p = T.project(w[0], w[1] + 0.35, w[2]);
       if (p && p[0] >= 0 && p[0] <= W && p[1] >= 0 && p[1] <= H) {
-        ring.style.display = "block"; ring.style.left = p[0].toFixed(1) + "px"; ring.style.top = p[1].toFixed(1) + "px";
+        // Q35：都城名在光点上方 14px。按现有字号估算相交范围，避免逐帧读取布局。
+        const nearCap = capPoint && Math.abs(p[0] - capPoint[0]) < 20 + 6 * (focus3d.name.length + capMarkers[0].name.length)
+          && p[1] > capPoint[1] - 36 && p[1] < capPoint[1] + 22;
+        let y = p[1];
+        if (nearCap) y = capPoint[1] + 38 <= H ? capPoint[1] + 24 : capPoint[1] - 42;
+        ring.classList.toggle("near-cap", !!nearCap);
+        ring.style.display = "block"; ring.style.left = p[0].toFixed(1) + "px"; ring.style.top = y.toFixed(1) + "px";
         ring.textContent = focus3d.name;
       } else ring.style.display = "none";
     }

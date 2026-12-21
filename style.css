@@ -1001,3 +1001,6 @@ body:has(#drawer-mask.show) .focus-ring {
   border-radius: 3px;
   text-shadow: none;
 }
+
+/* Q35：并列显示的实体名与都城名使用相近的暗底。 */
+.focus-ring.near-cap { background: rgba(33, 24, 13, .86); }
