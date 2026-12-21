@@ -977,3 +977,19 @@ body:has(#drawer-mask.show) .focus-ring {
     overscroll-behavior: contain;
   }
 }
+
+/* Q33：手机有关系项时，图层与状态独占首行，卡片不跨地图中心。 */
+@media (max-width: 767px) and (orientation: portrait),
+       (max-width: 567px), (max-width: 767px) and (min-height: 521px) {
+  .map-wrap:has(#lc-rel:not(:empty)) {
+    .tp-toggle { top: 6px; }
+    .load-chip { top: 10px; left: 74px; max-width: calc(100% - 80px); }
+    #roam-fallback-chip { top: 6px; line-height: 14px; }
+    .link-card { top: 42px; max-height: max(52px, calc(50% - 66px)); overscroll-behavior: contain; }
+    .lc-rel { order: 1; flex: 0 0 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; margin-top: 2px; }
+    .lc-rel-t, .lc-rel-off { grid-column: 1 / -1; margin: 0; }
+    .lc-rel-i { margin: 0; min-height: 26px; }
+    .terrain-panel.open { top: 42px; max-height: calc(100% - 88px); }
+    &:has(.terrain-panel.open) .link-card { visibility: hidden; }
+  }
+}
