@@ -501,7 +501,7 @@ body.immersive .immersive-exit { display: block; }
 .d-years { font-size: 13px; color: var(--ink-dim); margin-bottom: 12px; }
 .d-tags { font-size: 11px; color: var(--teal); margin-bottom: 10px; }
 .d-desc { font-size: 13.5px; line-height: 1.9; color: var(--ink); border-left: 3px solid var(--gold); padding-left: 12px; margin-bottom: 10px; }
-.d-note { font-size: 11px; color: #8a7a60; margin-bottom: 14px; }
+.d-note { font-size: 11px; color: var(--ink-dim); margin-bottom: 14px; }
 .d-rel-title { font-size: 13px; color: var(--gold); letter-spacing: 2px; margin-bottom: 8px; }
 .d-rel { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; min-height: 36px; }
 .d-rel:hover { background: var(--panel); }
