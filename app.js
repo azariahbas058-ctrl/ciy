@@ -334,10 +334,10 @@ function updateFocusCursor() {
   const mid = Math.round((s + en) / 2);
   el.classList.remove("hidden");
   el.style.left = pct(mid) + "%";
-  let lab = el.querySelector(".fc-label");
-  if (!lab) { lab = document.createElement("span"); lab.className = "fc-label"; el.appendChild(lab); }
-  const nm = state.focusId && BY_ID[state.focusId] ? " · " + BY_ID[state.focusId].name : "";
-  lab.textContent = "焦点年 " + fmtYear(mid) + nm;
+  const entity = state.focusId && BY_ID[state.focusId];
+  $("fc-year").textContent = mid === 0 ? fmtYear(mid) : fmtShort(mid) + "年";
+  $("fc-name").textContent = entity ? "· " + entity.name : "";
+  $("fc-name").title = entity ? entity.name : "";
   el.title = "焦点年（时间窗中点）：" + fmtYear(mid);
 }
 $("copy-link").addEventListener("click", async () => {
@@ -1983,6 +1983,7 @@ const BAND_COLORS = ["#6b5a3e", "#7a5c34", "#8a4a3a", "#6e6236", "#5d6b4a", "#4f
 function pct(y) { return (y - T_MIN) / (T_MAX - T_MIN) * 100; }
 function buildTimeline() {
   const bands = $("dynasty-bands");
+  bands.style.setProperty("--fc-space", pct(Math.min(...DYNASTIES.map(d => d.start))) + "%");
   DYNASTIES.forEach((d, i) => {
     const el = document.createElement("div");
     el.className = "band";

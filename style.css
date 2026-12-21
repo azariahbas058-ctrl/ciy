@@ -333,16 +333,22 @@ body.immersive .immersive-exit { display: block; }
   z-index: 2; pointer-events: none; opacity: .9; display: none; /* A：统一焦点线，播放头不再重复指示 */
 }
 .focus-cursor {
-  position: absolute; top: -4px; width: 2px; height: 30px; background: var(--gold);
-  z-index: 4; pointer-events: none;
+  position: absolute; top: 0; width: 2px; height: 100%; background: var(--gold);
+  transform: translateX(-50%); z-index: 4; pointer-events: none;
 }
-.focus-cursor .fc-label {
-  position: absolute; top: -16px; left: 50%; transform: translateX(-50%);
-  white-space: nowrap; font-size: 10px; color: var(--gold); background: rgba(22,18,13,.85);
-  border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; letter-spacing: .5px;
+/* Q30：读数留在第一条朝代带之前，指针只画在滑轨内。 */
+.fc-label {
+  display: flex; align-items: center; gap: 4px; width: max(0px, calc(var(--fc-space) - 4px));
+  height: 100%; white-space: nowrap; overflow: hidden; font-size: 11px; line-height: 1; color: var(--gold);
 }
+#fc-name { color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 479px) {
+  .fc-label { font-size: 10px; gap: 2px; }
+  #fc-name { display: none; }
+}
+@media (max-width: 359px) { .fc-label > span:first-child { display: none; } }
 .focus-cursor::after {
-  content: ""; position: absolute; top: -5px; left: -4px;
+  content: ""; position: absolute; top: 0; left: -4px;
   border-left: 5px solid transparent; border-right: 5px solid transparent;
   border-top: 6px solid var(--gold);
 }

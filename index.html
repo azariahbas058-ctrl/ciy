@@ -21,7 +21,7 @@
 <link rel="alternate icon" href="favicon.ico">
 <link rel="preload" href="fonts/hx-serif.woff2?v=55" as="font" crossorigin>
 <link rel="stylesheet" href="fonts.css?v=55">
-<link rel="stylesheet" href="style.css?v=94">
+<link rel="stylesheet" href="style.css?v=95">
 </head>
 <body>
 <header class="topbar">
@@ -211,7 +211,9 @@
     <div class="timeline" id="timeline">
       <div id="event-row" class="event-row" aria-label="事件锚点"></div>
       <div id="event-pop" class="event-pop hidden"></div>
-      <div class="dynasty-bands" id="dynasty-bands"></div>
+      <div class="dynasty-bands" id="dynasty-bands">
+        <div class="fc-label"><span>焦点年</span><b id="fc-year"></b><span id="fc-name"></span></div>
+      </div>
       <div class="sliders">
         <div id="timeline-click" class="timeline-click" aria-hidden="true"></div>
         <div id="playhead" class="playhead" aria-hidden="true"></div>
@@ -386,7 +388,7 @@
 <script src="terrain3d.js?v=84"></script>
 <script src="roam3d.js?v=81"></script>
 <script src="visual.js?v=55"></script>
-<script src="app.js?v=80"></script>
+<script src="app.js?v=81"></script>
 <script src="chronicle.js?v=55"></script>
 </body>
 </html>
