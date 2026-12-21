@@ -955,3 +955,16 @@ body:has(#drawer-mask.show) .focus-ring {
   #view-roam .roam-strip button span { font-size:11px; }
   @media (max-width:767px) { #view-roam .roam-strip { left:6px; } }
 }
+
+/* Q31：中等宽度的疆域缩略图保持单行，给南部地形留出空间。 */
+@media (min-width: 768px) and (max-width: 1560px) and (min-height: 521px) {
+  .roam-strip {
+    left: 238px; max-width: 52%; margin-left: auto; flex-wrap: nowrap; gap: 3px;
+  }
+  .roam-strip button { flex: 1 1 0; min-width: 0; padding-inline: 1px; }
+  .roam-strip button svg { width: 100%; max-width: 44px; height: auto; }
+  .roam-strip button span { font-size: 10px; white-space: nowrap; }
+}
+@media (min-width: 768px) and (max-width: 1199px) and (min-height: 521px) {
+  .roam-strip { bottom: 31px; max-width: 808px; }
+}
