@@ -410,7 +410,7 @@ body.immersive .immersive-exit { display: block; }
 .msg.ai .src-box .cap-r::before { content: "—"; }
 .msg.ai .src-box .cap-r::after { content: "→"; }
 .msg.ai .src-box .src-cite {
-  margin-left: auto; font-size: 10.5px; color: #8a7a60; border: 1px dashed #57431f;
+  margin-left: auto; font-size: 10.5px; color: var(--ink-dim); border: 1px dashed #57431f;
   border-radius: 10px; padding: 1px 8px; cursor: pointer;
 }
 .msg.ai .src-box .src-cite:hover { color: var(--gold); border-color: var(--gold); }
