@@ -414,7 +414,7 @@ body.immersive .immersive-exit { display: block; }
   border-radius: 10px; padding: 1px 8px; cursor: pointer;
 }
 .msg.ai .src-box .src-cite:hover { color: var(--gold); border-color: var(--gold); }
-.msg.ai .src-box .cite-note { display: block; font-size: 11px; color: #8a7a60; padding: 2px 10px 4px; line-height: 1.6; }
+.msg.ai .src-box .cite-note { display: block; font-size: 11px; color: var(--ink-dim); padding: 2px 10px 4px; line-height: 1.6; }
 .msg.ai .src-box .ent-link { color: var(--gold); cursor: pointer; text-decoration: underline dotted; }
 .msg.ai .src-note { display: block; margin-top: 4px; font-size: 11px; color: #8a7a60; }
 .adv-label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink); cursor: pointer; }
