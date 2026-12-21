@@ -853,6 +853,10 @@ body:has(#drawer-mask.show) .focus-ring {
   .roam-bar select { padding: 3px 6px; font-size: 10px; min-height: 32px; }
   #export-window-btn { display: none; } /* C：低频导出隐藏，缩短工具条 */
 }
+/* V25.22 Q28：平板窄段年代刻度抽稀，避免右端 1800/1900 文字相碰 */
+@media (min-width: 768px) and (max-width: 979px) {
+  .ticks .tick:nth-child(even) { display: none; }
+}
 @media(max-width:560px){
   .ev-dot { width: 8px; height: 8px; }
   .ev-dot.cluster { width: 13px; height: 13px; }
