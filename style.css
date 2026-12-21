@@ -419,7 +419,7 @@ body.immersive .immersive-exit { display: block; }
 .msg.ai .src-note { display: block; margin-top: 4px; font-size: 11px; color: #8a7a60; }
 .adv-label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink); cursor: pointer; }
 .adv-label input { accent-color: var(--gold); width: 16px; height: 16px; }
-.engine-tag { margin-top: 8px; font-size: 11px; color: #6f6250; }
+.engine-tag { margin-top: 8px; font-size: 11px; color: var(--ink-dim); }
 .msg-actions { margin-top: 8px; display: flex; gap: 6px; }
 .msg-actions button {
   background: none; border: 1px solid var(--line); color: var(--ink-dim);
