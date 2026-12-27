@@ -1004,3 +1004,8 @@ body:has(#drawer-mask.show) .focus-ring {
 
 /* Q35：并列显示的实体名与都城名使用相近的暗底。 */
 .focus-ring.near-cap { background: rgba(33, 24, 13, .86); }
+
+/* Q36：抽屉关闭后，普通聚焦文字加暗描边，保留透明底下的标记。 */
+body:not(:has(#drawer-mask.show)) .focus-ring:not(.near-cap) {
+  text-shadow: -1px 0 #21180d, 1px 0 #21180d, 0 -1px #21180d, 0 1px #21180d, 0 0 3px #21180d;
+}
