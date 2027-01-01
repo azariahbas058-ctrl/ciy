@@ -30,7 +30,7 @@ window.Roam3D = (function () {
   // V51/V52 综合：尊重系统"减少动态效果"——开启时取消飞行/淡入淡出，直接落位
   const REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   // 统一焦点年 = 时间窗中点：HUD、疆域、标记、列表共用同一个朝代判定
-  function focusYear(s, e) { return (s + e) / 2; }
+  function focusYear(s, e) { return Math.round((s + e) / 2); }
   function renderDpr() {
     if (T && (T.lowGpu || T.software)) return 1;
     const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
@@ -57,15 +57,6 @@ window.Roam3D = (function () {
     const a = s * Math.min(l, 1 - l);
     const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
     return [f(0), f(8), f(4)];
-  }
-  function dynastyOf(year) {
-    const hit = DYNASTIES.filter(d => year >= d.start && year <= d.end).sort((a, b) => b.start - a.start)[0];
-    if (hit) return hit;
-    // V55：对无独立疆域图层的时间空档给中性标签，不得误标为某朝代
-    if (year >= 908 && year <= 959) return { name: "五代十国", start: 907, end: 960, noTerritory: true };
-    if (year >= 1912) return { name: "近现代（无疆域图层）", start: 1912, end: 2026, noTerritory: true };
-    if (year < -1046) return { name: "夏商（无疆域图层）", start: -2070, end: -1047, noTerritory: true };
-    return { name: "过渡期（无独立疆域图层）", start: year, end: year, noTerritory: true };
   }
   function terrOf(name) {
     const exact = TERRITORIES.find(t => t.name === name);
@@ -1154,7 +1145,7 @@ window.Roam3D = (function () {
       T.resize(r.width, r.height, renderDpr());
       rebuildQuad(); // 首次填充也必须使用 resize 后的 CSS 尺寸
       const s0 = +document.getElementById("t-start").value, e0 = +document.getElementById("t-end").value;
-      switchTo(dynastyOf(focusYear(s0, e0)).name, performance.now(), T.DEFAULT_VIEW); // V51-4：首屏中国中心默认 + 按窗口中点定朝代
+      switchTo(dynastyOfApp(focusYear(s0, e0)).name, performance.now(), T.DEFAULT_VIEW); // V51-4：首屏中国中心默认 + 按窗口中点定朝代
     } catch (e) {
       console.warn("[roam3d] ensure failed, using 2D fallback", e);
       enterFallback("fallback-2d", "roam-init-failed");
@@ -1194,7 +1185,7 @@ window.Roam3D = (function () {
   function sync(s, e, events, persons, places) {
     if (!active) return;
     lastSync = [s, e, events, persons, places || []];
-    const era = dynastyOf(focusYear(s, e)), name = era.name; // V51-4：焦点年=窗口中点
+    const era = dynastyOfApp(focusYear(s, e)), name = era.name; // V51-4：焦点年=窗口中点
     const dyn = (typeof DYNASTIES !== "undefined" ? DYNASTIES.find(x => x.name === name) : null) || era;
     const caps = terrOf(name) ? capitalList(dyn) : [];
     // E：有坐标 / 无坐标都城，供联动卡片明示（无可靠坐标不画伪点）
@@ -1207,6 +1198,7 @@ window.Roam3D = (function () {
     } else {
       if (cur) lastLabelTs = -Infinity;
       cur = prev = ghost = null; // 无疆域时期清除上一朝的填色和轮廓
+      stripEl.querySelectorAll(".on").forEach(b => b.classList.remove("on"));
       const hud = document.getElementById("roam-hud");
       if (hud) { hud.innerHTML = `<b>${name}</b>　${fmtYear(era.start)}—${fmtYear(era.end)}<br><small>此时期已纳入历史目录与事件检索；当前版本尚无经过核验的独立疆域轮廓，地图保留地形底图，不显示伪精确边界。</small>`; hud.classList.remove("hidden"); }
     }

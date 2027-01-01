@@ -43,6 +43,7 @@ function buildHash() {
 function updateHash(push) {
   if (hashSuppress && !push) return;
   const h = buildHash();
+  if (push && h === location.hash) return;
   if (push) {
     // P2-3：select() 里 setWindow→renderRoam 已 replaceState 为同一 hash；若仍用
     // location.hash 赋值会因 hash 相同而不新增条目。显式 pushState，保证每次
@@ -155,7 +156,7 @@ function select(id, opts = {}) {
     // replaceState 改写当前历史项；稍后 updateHash(true) 会新增完整条目。
     const wantPush = opts.push !== false;
     if (wantPush) hashSuppress = true;
-    try { setWindow(y - w / 2, y + w / 2, true); }
+    try { centerRoamWindow(y, w); }
     finally { if (wantPush) hashSuppress = false; }
   }
   // P2：事件/人物选中后，沿“年份 → 朝代 → 地形位置”链路聚焦
@@ -547,7 +548,13 @@ function openDetail(id) {
   $("d-focus").addEventListener("click", () => { closeDrawer(); focusNode(id); });
   $("d-roam").addEventListener("click", () => {
     let s, t;
-    if (e.type === "person") { s = e.birth - 30; t = e.death + 30; }
+    if (e.type === "person") {
+      // 仅一端有纪年时，以已知年为中心。两端都缺失则保持当前窗口。
+      s = e.birth ?? e.death;
+      t = e.death ?? e.birth;
+      s = s == null ? +tStart.value : s - 30;
+      t = t == null ? +tEnd.value : t + 30;
+    }
     else if (e.type === "event") {
       const r = (typeof evRange === "function") ? evRange(e) : [e.year, e.year];
       s = r[0] - 40; t = r[1] + 40;
@@ -1926,9 +1933,9 @@ function updateLinkCard() {
   const d = dynastyOfApp(mid);
   const rc = (typeof window !== "undefined") ? window.__ROAM_CAPS : null; // 3D 首次 sync 前为 undefined；不要过早把有坐标都城误报为“无坐标”
   let capTxt;
-  if (rc && rc.matched.length) capTxt = rc.matched.join("、") + (rc.unmatched.length ? "；无坐标：" + rc.unmatched.join("、") : "");
-  else if (rc) capTxt = d.capital ? (d.capital + "（无坐标）") : "无坐标";
-  else capTxt = d.capital || "加载中…";
+  if (!d.capital) capTxt = "—";
+  else if (rc && rc.matched.length) capTxt = rc.matched.join("、") + (rc.unmatched.length ? "；无坐标：" + rc.unmatched.join("、") : "");
+  else capTxt = rc ? d.capital + "（无坐标）" : d.capital;
   $("lc-year").textContent = fmtYear(mid);
   $("lc-dyn").textContent = d.name;
   $("lc-cap").textContent = capTxt; $("lc-cap").title = capTxt;
@@ -1970,6 +1977,14 @@ roamPanelObserver.observe($("link-card"));
 roamPanelObserver.observe($("roam-gl").parentElement);
 // V54 初始化修复：供 roam3d 在置 active / onReady 时回调，按当前窗口重建标记与都城标签
 window.__roamRender = () => renderRoam(true);
+// 奇数窗宽时中点在半年度，按右侧整数年显示。避免两端分别四舍五入导致焦点多一年。
+function centerRoamWindow(y, width) {
+  // 触及时间轴端点时对称缩窗，保持原有 20 年最小跨度。
+  const target = clamp(Math.round(y), T_MIN + 10, T_MAX - 10);
+  const span = Math.min(width, 2 * (target - T_MIN), 2 * (T_MAX - target) + 1);
+  const start = target - Math.ceil(span / 2);
+  setWindow(start, start + span, true);
+}
 function setWindow(s, e, force) {
   s = clamp(Math.round(s), T_MIN, T_MAX - 20);
   e = clamp(Math.round(e), s + 20, T_MAX);
@@ -2031,7 +2046,7 @@ $("timeline-click").addEventListener("click", e => {
   const year = T_MIN + ((e.clientX - rect.left) / rect.width) * (T_MAX - T_MIN);
   const w = +tEnd.value - +tStart.value;
   stopPlay();
-  setWindow(year - w / 2, year + w / 2);
+  centerRoamWindow(Math.round(year), w);
 });
 
 /* V55 · 拖动整段时间窗、滚轮缩放、年份精确定位 */
@@ -2147,8 +2162,8 @@ function jumpToYear(raw) {
   input.setCustomValidity("");
   const y = clamp(Math.round(year), T_MIN, T_MAX);
   const width = Math.min(T_MAX - T_MIN, Math.max(20, +tEnd.value - +tStart.value));
-  setWindow(y - width / 2, y + width / 2, true);
-  input.value = fmtYear(y); // V51-3：定位后回显可读年份（如“公元前600年”），保持中点与焦点一致
+  centerRoamWindow(y, width);
+  input.value = fmtYear(Math.round((+tStart.value + +tEnd.value) / 2));
 }
 $("year-jump-btn").addEventListener("click", () => jumpToYear($("year-jump-input").value));
 $("year-jump-input").addEventListener("keydown", e => {
@@ -2278,13 +2293,22 @@ function initTerritoryLayer() {
     tip.classList.remove("hidden");
   });
   territoryLayer.addEventListener("pointerleave", () => tip.classList.add("hidden"));
-  updateTerritory(+tEnd.value, false);
+  updateTerritory((+tStart.value + +tEnd.value) / 2, false);
 }
 function updateTerritory(year, animate) {
   if (!territoriesReady) return;
-  const d = DYNASTIES.find(x => year >= x.start && year <= x.end);
-  const t = d && TERRITORIES.find(x => x.name === d.name);
-  if (!t || t.name === currentTerrName) return;
+  const d = dynastyOfApp(Math.round(year));
+  const t = TERRITORIES.find(x => x.name === d.name);
+  // 并存期与三维层使用同一判定。进入无图时期，取消旧过渡并清空两层。
+  if ((t?.name ?? null) === currentTerrName) return;
+  if (terrAnim != null) { cancelAnimationFrame(terrAnim); terrAnim = null; }
+  $("map-tip").classList.add("hidden");
+  if (!t) {
+    currentTerrName = null;
+    for (const g of [terrCur, terrNext]) { g.replaceChildren(); g.setAttribute("opacity", "0"); }
+    $("dynasty-overlay").classList.add("hidden");
+    return;
+  }
   currentTerrName = t.name;
   if (!animate || REDUCED || terrCur.getAttribute("opacity") === "0") {
     fillTerrGroup(terrCur, t);
@@ -2292,7 +2316,6 @@ function updateTerritory(year, animate) {
     terrNext.setAttribute("opacity", "0");
   } else {
     fillTerrGroup(terrNext, t);
-    if (terrAnim) cancelAnimationFrame(terrAnim);
     const start = performance.now();
     const step = now => {
       const k = Math.min(1, (now - start) / 300);

@@ -35,13 +35,10 @@ function entityDate(e){
 }
 function goToEntity(e){
  const tab=document.querySelector('.tab[data-view="roam"]');if(tab)tab.click();
- const y=entityYear(e);
- if(y!=null&&typeof setWindow==="function"){
-  const s=Math.max(-2070,Math.floor(y)-8),t=Math.min(2026,Math.max(s+20,Math.ceil(y)+8));
-  setWindow(s,t,true);
- }
- if(typeof select==="function")select(e.id,{moveTime:false,push:true});
- if(typeof openDetail==="function")openDetail(e.id);
+ const y=entityYearOf(e);
+ if(y!=null)centerRoamWindow(y,20);
+ // 切换视图已新增一条历史，复用定位与抽屉恢复逻辑，返回一次即可回到编年。
+ restoreRoamNarrative(e.id);
 }
 
 function initChronology(){
