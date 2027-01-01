@@ -859,7 +859,7 @@ window.Roam3D = (function () {
   }
 
   /* ── 交互 ── */
-  let drag = null, pinch = null, moved = false, bound = false;
+  let drag = null, pinch = 0, bound = false;
   function bind() {
     const panel = document.getElementById("terrain-panel");
     if (panel && !panel.dataset.bound) {
@@ -888,40 +888,57 @@ window.Roam3D = (function () {
     }
     if (bound) return; // v30：reensure 不重复挂监听
     bound = true;
+    // 双指只缩放。第二指按下即取消本轮单指拖动，两指松开时都不触发点选。
+    const pastTap = e => Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 3;
+    const settle = () => { lastLabelTs = -Infinity; kick(); };
     canvas.addEventListener("pointerdown", e => {
-      drag = { x: e.clientX, y: e.clientY }; moved = false;
+      if (e.button !== 0) return;
+      if (!e.isPrimary) { drag = null; return; }
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener("pointermove", e => {
-      if (!drag) return;
+      if (!drag || drag.id !== e.pointerId) return;
+      // 保留起点，慢拖也按总位移判断。超过阈值后再按相邻事件的增量旋转。
+      if (!drag.moved && !pastTap(e)) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+      drag.moved = true;
       T.camera.yaw += dx * 0.005;
       T.camera.pitch = Math.max(0.15, Math.min(1.35, T.camera.pitch + dy * 0.004));
-      drag = { x: e.clientX, y: e.clientY };
+      drag.x = e.clientX; drag.y = e.clientY;
       kick();
     });
-    canvas.addEventListener("pointerup", e => {
+    const endDrag = e => {
+      if (!drag || drag.id !== e.pointerId) return;
+      const { moved } = drag;
+      const tap = e.type === "pointerup" && !moved && !pastTap(e);
       drag = null;
-      if (!moved) pick(e);
-    });
+      if (tap) pick(e);
+      else if (moved) settle();
+    };
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(type, endDrag);
     canvas.addEventListener("wheel", e => {
       e.preventDefault();
       if (e.deltaY < 0 && T.prefetchAhead) T.prefetchAhead(); // v26 任务3：放大前先垫本级+下一级瓦片
       T.camera.dist = zoomTo(T.camera.dist * Math.exp(e.deltaY * 0.001));
       kick();
     }, { passive: false });
-    canvas.addEventListener("touchstart", e => {
-      if (e.touches.length === 2) pinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-    }, { passive: true });
+    const span = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    const syncPinch = e => {
+      const t = e.targetTouches;
+      if (t.length > 1 || e.type === "touchcancel") drag = null;
+      if (pinch && t.length < 2) settle();
+      pinch = t.length === 2 ? span(t[0], t[1]) : 0;
+    };
+    for (const type of ["touchstart", "touchend", "touchcancel"]) canvas.addEventListener(type, syncPinch, { passive: true });
     canvas.addEventListener("touchmove", e => {
-      if (e.touches.length === 2 && pinch) {
-        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-        T.camera.dist = zoomTo(T.camera.dist * pinch / d);
-        pinch = d; kick(); e.preventDefault();
-      }
+      const t = e.targetTouches;
+      if (t.length !== 2) return;
+      const d = span(t[0], t[1]);
+      if (pinch && d) { T.camera.dist = zoomTo(T.camera.dist * pinch / d); kick(); }
+      pinch = d;
+      e.preventDefault();
     }, { passive: false });
-    canvas.addEventListener("touchend", () => { pinch = null; });
     canvas.addEventListener("keydown", e => {
       const k = e.key;
       if (k === "ArrowLeft") { T.camera.yaw -= 0.06; kick(); e.preventDefault(); }
