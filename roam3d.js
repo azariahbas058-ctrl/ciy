@@ -380,6 +380,7 @@ window.Roam3D = (function () {
   function switchTo(name, now, overrideView) {
     const t = terrOf(name);
     if (!t) return;
+    lastLabelTs = -Infinity;
     const g = buildGeo(t);
     if (REDUCED) {
       // 减少动效：不做残影/淡入淡出，新层立即满显
@@ -519,6 +520,7 @@ window.Roam3D = (function () {
     if (REDUCED) { fly = null; T.camera.target = flyTo.target.slice(); T.camera.dist = flyTo.dist; T.camera.yaw = 0; }
     else fly = { t0: performance.now(), duration: 820, from: { target: T.camera.target.slice(), dist: T.camera.dist, yaw: T.camera.yaw }, to: flyTo };
     focus3d = { id, lng: e.lng, lat: e.lat, name: e.name };
+    lastLabelTs = -Infinity; // 缓存命中时，选中后的首帧可能也是唯一一帧。
     ensureFocusRing();
     kick();
   }
@@ -728,8 +730,8 @@ window.Roam3D = (function () {
     raf = null;
     try {
       if (!active || document.hidden || state.view !== "roam") return;
-      // 深链/异步 DEM：T.ready 尚未为真时继续排下一帧，解码完成后自动进入 render/LOD/build。
-      if (!T.ready) { raf = requestAnimationFrame(frame); return; }
+      // 高程解码完成由 T.onReady 唤醒。所有续帧都在 finally 统一检查。
+      if (!T.ready) return;
       const now = ts;
       if (fly) {
         const k = Math.min(1, (now - fly.t0) / (fly.duration || 600));
@@ -738,7 +740,7 @@ window.Roam3D = (function () {
         T.camera.dist = fly.from.dist + (fly.to.dist - fly.from.dist) * e;
       T.camera.yaw = (fly.from.yaw || 0) + ((fly.to.yaw || 0) - (fly.from.yaw || 0)) * e; // v41 §3.2
       if (fly.to.pitch != null) T.camera.pitch = (fly.from.pitch != null ? fly.from.pitch : T.camera.pitch) + ((fly.to.pitch) - (fly.from.pitch != null ? fly.from.pitch : T.camera.pitch)) * e; // v45.1：预设俯仰角随飞行动画生效
-        if (k >= 1) fly = null;
+        if (k >= 1) { fly = null; dirty = true; lastLabelTs = -Infinity; }
       }
       // 脏检查：静止场景不重绘（省电/保帧率），交互与过渡期间逐帧渲染
       const anim = fly || ghost || prev || (cur && now - cur.t0 < TERRITORY_FADE_MS) || T.hiAnimating || T.patchFading; // V24.0.1：补丁淡出也需连续帧
@@ -799,7 +801,7 @@ window.Roam3D = (function () {
         kick();
       }
     } finally {
-      if (active && !document.hidden && state.view === "roam" &&
+      if (active && T.ready && raf == null && !document.hidden && state.view === "roam" &&
         (dirty || fly || ghost || prev || (cur && performance.now() - cur.t0 < TERRITORY_FADE_MS) || T.hiAnimating || T.patchFading)) {
         raf = requestAnimationFrame(frame);
       } // V53：静止场景停止 RAF，仅在交互、过渡或高程淡入时继续
@@ -834,7 +836,7 @@ window.Roam3D = (function () {
       kick();
     }
   }
-  function kick() { dirty = true; if (active && raf == null) raf = requestAnimationFrame(frame); }
+  function kick() { dirty = true; if (active && T.ready && raf == null) raf = requestAnimationFrame(frame); }
   /* 看门狗：>600ms 未成功绘制则重新拉起渲染循环（修启动竞态黑屏） */
   function startWatchdog() {
     if (watchdog) return;
@@ -1040,13 +1042,14 @@ window.Roam3D = (function () {
     const svg = document.getElementById("map-svg");
     if (svg) {
       svg.style.display = "";
-      svg.setAttribute("aria-hidden", mode === "webgl" ? "true" : "false");
+      svg.setAttribute("aria-hidden", mode === "webgl" && T.ready ? "true" : "false");
     }
     const hud = document.getElementById("roam-hud");
+    const text = note === "territories-unavailable" ? "疆域数据未加载，已显示二维示意地图"
+      : note === "dem-unavailable" ? "高程数据未加载，已切换为二维历史地图"
+      : note === "webgl-init-failed" ? "当前设备不支持 WebGL，已切换为二维历史地图"
+      : "三维渲染已中断，已切换为二维历史地图";
     if (hud && mode !== "webgl") {
-      const text = mode === "context-lost"
-        ? "三维渲染已中断，已切换为二维历史地图"
-        : "当前设备不支持 WebGL，已切换为二维历史地图";
       hud.innerHTML = "<b>二维历史地图</b><br><small>" + text + "</small>";
       hud.classList.remove("hidden");
     }
@@ -1060,7 +1063,7 @@ window.Roam3D = (function () {
     }
     let chipNote = document.getElementById("roam-fallback-chip");
     if (chipNote) {
-      chipNote.textContent = mode === "context-lost" ? "三维渲染已中断，已切换为二维历史地图" : "当前设备不支持 WebGL，已切换为二维历史地图";
+      chipNote.textContent = text;
       chipNote.style.display = mode === "webgl" ? "none" : "block";
     }
   }
@@ -1074,7 +1077,18 @@ window.Roam3D = (function () {
       cancelAnimationFrame(raf);
       raf = null;
     }
-    if (T) T.onTileProgress = null;
+    if (T) { T.onTileProgress = null; T.onReady = null; }
+    // 二维接管后，不再叠加三维状态、旧都城和投影标签。
+    if (chipEl) { chipEl.remove(); chipEl = null; }
+    if (labelsEl) labelsEl.replaceChildren();
+    window.__ROAM_CAPS = null;
+    focus3d = null;
+    clearTimeout(ensureFocusRing._t);
+    clearTimeout(capTipTimer);
+    document.getElementById("focus-ring")?.classList.add("hidden");
+    const tip = document.getElementById("map-tip");
+    if (tip) { tip.classList.add("hidden"); tip.style.display = ""; }
+    if (stripEl) stripEl.querySelectorAll(".on").forEach(b => b.classList.remove("on"));
     if (canvas) canvas.style.display = "none";
     setRenderMode(mode, note);
     if (typeof window.__roamRender === "function" && state.view === "roam") {
@@ -1083,8 +1097,8 @@ window.Roam3D = (function () {
     }
   }
 
-  function ensure() {
-    if (inited || typeof TERRITORIES === "undefined") { kick(); return; } // 竞态修复：已初始化也要拉起循环
+  function ensure(territoryFailed = false) {
+    if (inited || (!territoryFailed && typeof TERRITORIES === "undefined")) { kick(); return; } // 竞态修复：已初始化也要拉起循环
     canvas = document.getElementById("roam-gl");
     hudEl = document.getElementById("roam-hud");
     stripEl = document.getElementById("roam-strip");
@@ -1093,6 +1107,7 @@ window.Roam3D = (function () {
       enterFallback("fallback-2d", "canvas-missing");
       return;
     }
+    if (territoryFailed) { enterFallback("fallback-2d", "territories-unavailable"); return; }
     canvas.style.display = "";
     if (!canvas.dataset.contextBound) {
       canvas.dataset.contextBound = "1";
@@ -1101,14 +1116,22 @@ window.Roam3D = (function () {
         enterFallback("context-lost", "webglcontextlost");
       }, { passive: false });
     }
+    // dem.js 为同步脚本。明确缺失与仍在解码是两种情况。
+    if (!window.DEM3D) { enterFallback("fallback-2d", "dem-unavailable"); return; }
     let initOK = false;
-    try { initOK = !!T.init(canvas); }
+    try {
+      initOK = !!T.init(canvas, () => {
+        if (active) enterFallback("fallback-2d", "dem-unavailable");
+      });
+    }
     catch (e) { console.warn("[roam3d] WebGL init threw", e); }
     if (!initOK) {
       enterFallback("fallback-2d", "webgl-init-failed");
       return;
     }
     setRenderMode("webgl", "");
+    // 解码期间保留可见的 SVG，避免空画布盖住底图。
+    if (!T.ready) canvas.style.visibility = "hidden";
     // 全部就绪后才置 active：任何一步失败都回退 SVG，不留半初始化黑屏态
     try {
       fanFallback = T.gl.getParameter(T.gl.STENCIL_BITS) === 0;
@@ -1148,7 +1171,9 @@ window.Roam3D = (function () {
     // 地形资产异步就绪后：收起 SVG 回退、重建标记高度/包围盒并拉起渲染
     T.onReady = () => {
       if (!canvas || canvas.dataset.rendermode !== "webgl") return;
-      const svg = document.getElementById("map-svg"); if (svg) svg.style.display = "none";
+      canvas.style.visibility = "";
+      const svg = document.getElementById("map-svg");
+      if (svg) { svg.style.display = "none"; svg.setAttribute("aria-hidden", "true"); }
       const ov = document.getElementById("dynasty-overlay"); if (ov) ov.style.display = "none";
       const tip = document.getElementById("map-tip"); if (tip) tip.style.display = "none";
       if (typeof window.__roamRender === "function") window.__roamRender(); // 用最新窗口重建标记与都城标签
@@ -1163,6 +1188,7 @@ window.Roam3D = (function () {
     const r = canvas.parentElement.getBoundingClientRect();
     T.resize(r.width, r.height, renderDpr());
     rebuildQuad();
+    lastLabelTs = -Infinity;
     kick();
   }
   function sync(s, e, events, persons, places) {
@@ -1179,6 +1205,7 @@ window.Roam3D = (function () {
     if (terrOf(name)) {
       if (!cur || cur.name !== name) switchTo(name, performance.now());
     } else {
+      if (cur) lastLabelTs = -Infinity;
       cur = prev = ghost = null; // 无疆域时期清除上一朝的填色和轮廓
       const hud = document.getElementById("roam-hud");
       if (hud) { hud.innerHTML = `<b>${name}</b>　${fmtYear(era.start)}—${fmtYear(era.end)}<br><small>此时期已纳入历史目录与事件检索；当前版本尚无经过核验的独立疆域轮廓，地图保留地形底图，不显示伪精确边界。</small>`; hud.classList.remove("hidden"); }
@@ -1189,7 +1216,8 @@ window.Roam3D = (function () {
     ensure, sync, resize, kick, focusEntity, setRelHighlight,
     get active() { return active; },
     onReady() { if (state.view === "roam") ensure(); },
-    /* v30 任务1：永久兜底入口——加载 2s 仍无帧时由 app.js 调用一次 */
-    reensure() { inited = false; active = false; ensure(); }
+    onTerritoryError() { ensure(true); },
+    // 兼容 app.js 的 2 秒检查。已有实例只唤醒，不重复解码或重建 GL 资源。
+    reensure: ensure
   };
 })();

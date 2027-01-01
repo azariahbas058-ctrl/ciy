@@ -84,7 +84,7 @@ window.Terrain3D = (function () {
     img.onerror = () => cb(null);
     img.src = "data:image/png;base64," + b64;
   }
-  function decode(cb) {
+  function decode(cb, onError) {
     if (elev || typeof window.DEM3D === "undefined") { cb && cb(); return; }
     D = window.DEM3D;
     cols = D.nx; rows = D.ny;
@@ -102,7 +102,7 @@ window.Terrain3D = (function () {
     };
     if (D.png) {
       pngToBytes(D.png, cols, rows, out => {
-        if (!out) { finish(); return; }
+        if (!out) { onError?.(); return; }
         demBytes = out;
         elev = new Int16Array(cols * rows);
         for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
@@ -842,10 +842,21 @@ window.Terrain3D = (function () {
      覆盖外不发请求 → 零 404，采样降父级；z6–z9 清单初始化预载（合计约 1.2KB），z10 懒加载。 */
   const covers = {}, coverP = {};
   function coverReady(z) {
-    if (!coverP[z]) coverP[z] = fetch("tiles/" + z + "/index.json", { signal: window.AbortSignal?.timeout?.(9000) })
-      .then(r => (r.ok ? r.json() : []))
-      .then(a => { covers[z] = new Set(a); notifyTileProgress(); })
-      .catch(() => { covers[z] = new Set(); notifyTileProgress(); });
+    if (coverP[z]) return coverP[z];
+    const read = async cache => {
+      const r = await fetch("tiles/" + z + "/index.json", { cache, signal: window.AbortSignal?.timeout?.(9000) });
+      if (r.status === 404) return [];
+      if (!r.ok) throw new Error("index HTTP " + r.status);
+      const list = await r.json();
+      if (!Array.isArray(list)) throw new Error("invalid tile index");
+      return list;
+    };
+    const apply = list => { covers[z] = new Set(list); notifyTileProgress(); };
+    coverP[z] = read("default").then(apply, () => {
+      // 先沿用低一级。瞬时错误仅重取一次，成功后即使相机静止也重算 LOD。
+      apply([]);
+      setTimeout(() => read("reload").then(apply, () => {}), 1500);
+    });
     return coverP[z];
   }
   const hasTile = (z, x, y) => !!covers[z] && covers[z].has(x + "/" + y);
@@ -1612,10 +1623,10 @@ window.Terrain3D = (function () {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         hiReady = true;
-        stats("hi", null, null); // v35 §5.3：确认 hi 只做纹理、不建网格（应为 v0:i0）
+        stats("hiGeometry", null, null); // dataset.hi 只记录实际显示状态
         console.log("[terrain3d] china-hi ready", img.width + "x" + img.height);
-        // V24.0：高清纹理迟到时唤醒静止画面
-        if (!MOBILE && lodLevel === 6) {
+        // 高清纹理可能晚于最后一块瓦片，按当前视距唤醒一次，再由 hiFading 续帧。
+        if (lodLevel >= (MOBILE ? 7 : 6)) {
           hiLast = 0;
           notifyTileProgress();
         }
@@ -1625,7 +1636,7 @@ window.Terrain3D = (function () {
     img.onerror = function () { console.warn("[terrain3d] china-hi load failed, stay on dem.js"); hiLoading = false; };
     img.src = (MOBILE ? "china-hi-m.png?v=43" : "china-hi.png?v=43");
   }
-  function init(cv) {
+  function init(cv, onDecodeError) {
     canvas = cv;
     setRenderMode("initializing");
     gl = canvas.getContext("webgl", { antialias: false, alpha: false, stencil: true, preserveDrawingBuffer: false, powerPreference: "high-performance" })
@@ -1678,7 +1689,7 @@ window.Terrain3D = (function () {
     gl.clearColor(FOG_COLOR[0], FOG_COLOR[1], FOG_COLOR[2], 1);
     gl.clearStencil(0);
     (LOW_GPU || SOFTWARE ? [6, 7] : [6, 7, 8, 9]).forEach(coverReady); // v29：覆盖清单预载（928B）；低端只到 z7
-    decode(() => { buildMesh(); });
+    decode(() => { buildMesh(); }, onDecodeError);
     return true;
   }
   function resize(w, h, dpr) {

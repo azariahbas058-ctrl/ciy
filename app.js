@@ -2213,16 +2213,18 @@ $("roam-next-event").addEventListener("click", nextEvent);
 
 /* ── 疆域图层：懒加载 + 300ms 淡入淡出 + 朝代浮层 + hover 提示 + 降级 ── */
 let territoryLayer = null, terrCur = null, terrNext = null, terrAnim = null;
-let currentTerrName = null, territoriesReady = false, territoriesFailed = false, overlayTs = null;
+let currentTerrName = null, territoriesReady = false, territoriesRequested = false, overlayTs = null;
 function loadTerritories() {
-  if (territoriesReady || territoriesFailed) return;
+  if (territoriesReady || territoriesRequested) return;
+  territoriesRequested = true;
   if (typeof TERRITORIES !== "undefined") { initTerritoryLayer(); document.dispatchEvent(new CustomEvent("territories:ready", { detail: { count: TERRITORIES.length } })); if (window.Roam3D) Roam3D.onReady(); return; }
   const s = document.createElement("script");
   s.src = "territories.js?v=55";
   s.onload = () => { initTerritoryLayer(); document.dispatchEvent(new CustomEvent("territories:ready", { detail: { count: TERRITORIES.length } })); if (window.Roam3D) Roam3D.onReady(); };
   s.onerror = () => {
-    territoriesFailed = true;
-    $("map-note").textContent = "疆域数据未加载，显示示意轮廓";
+    const note = document.querySelector(".map-note");
+    if (note) note.textContent = "疆域数据未加载，显示示意轮廓";
+    window.Roam3D?.onTerritoryError?.();
   };
   document.head.appendChild(s);
 }
